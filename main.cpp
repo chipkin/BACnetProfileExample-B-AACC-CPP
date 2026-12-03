@@ -236,12 +236,15 @@ static const char* DEVICE_NAME = "Chipkin Example B-AACC";
 static const char* g_deviceName = DEVICE_NAME; // --deviceName, or the default
 
 // The Device object's Description. Change it to what YOUR device actually is;
-// this string describes this tutorial and the BIBBs it demonstrates.
+// this string describes this tutorial and the BIBBs it demonstrates. Keep it
+// under 255 characters: the stack holds at most
+// STACK_OPTION_MAX_CHARACTER_STRING_SIZE - 1 (255) octets from a callback and
+// answers a ReadProperty of a longer value with an Error.
 static const char* DEVICE_DESCRIPTION =
-    "Chipkin CAS BACnet Stack example - B-AACC (Advanced Access Control Controller) profile. "
-    "Blocked Example: does not perform access control (stack #2150, #2044). "
-    "Demonstrates DS-RP/RPM/WP/WPM-B, DS-COV-B, AE-ACK-B, AE-INFO-B, SCHED-I-B, "
-    "DM-BR-B, DM-DCC-B, DM-RD-B, and time synchronisation.";
+    "Chipkin CAS BACnet Stack example - B-AACC (Advanced Access Control Controller). "
+    "Blocked Example: no access control (stack #2150, #2044). "
+    "DS-RP/RPM/WP/WPM-B, DS-COV-B, AE-ACK-B, AE-INFO-B, SCHED-I-B, "
+    "DM-BR-B, DM-DCC-B, DM-RD-B, time sync.";
 
 // Device identity strings (read by clients, and used to populate I-Am).
 //   VENDOR_NAME - your company name; it must match VENDOR_IDENTIFIER above.
