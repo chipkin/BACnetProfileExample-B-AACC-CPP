@@ -23,22 +23,19 @@ see [README.md](../README.md).
 | **BACnet Protocol Revision** | 30 |
 
 **Product Description:** an Advanced Access Control Controller built on the
-CAS BACnet Stack. It serves everything B-ACC-CPP serves (the access family -
-Access Door, Credential Data Input, Access Point, Access Zone, Access
-Credential, Access Rights - an Event Log, a Schedule/Calendar, a File object,
-and Backup/Restore), adds an Access User object, and **initiates** requests
-of its own against a peer device (SendReadProperty, SendWriteProperty,
-SendSubscribeCOV). It is a tutorial for implementers of the B-AACC profile,
-seeded from B-ACC-CPP and extended rather than rebuilt.
+CAS BACnet Stack. It serves the access family (Access Door, Credential Data
+Input, Access Point, Access Zone, Access Credential, Access Rights, Access
+User), an Event Log, a Schedule/Calendar, a File object and Backup/Restore,
+and **initiates** requests of its own to other devices (ReadProperty,
+WriteProperty, SubscribeCOV). It is a tutorial for implementers of the B-AACC
+profile.
 
 ## 2. BACnet standardized device profile (Annex L)
 
 **B-AACC - BACnet Advanced Access Control Controller** (Annex L.6.1). This
-is a **Blocked Example**: the stack cannot yet perform the B-AACC Profile
-Function through its customer interface, so the profile is **not** claimed in
-full. DS-ACUC-B and DS-ACSC-B are blocked on stack
-[#2150](https://github.com/chipkin/cas-bacnet-stack/issues/2150), AE-AC-B and
-AE-EL-I-B on stack [#2044](https://github.com/chipkin/cas-bacnet-stack/issues/2044) -
+is a **Blocked Example**: the stack cannot yet do what a B-AACC is for through
+its public API, so the profile is **not** claimed in full. DS-ACUC-B and
+DS-ACSC-B are blocked on stack #2150, AE-AC-B and AE-EL-I-B on stack #2044 -
 see §3 and [TODO.md](../TODO.md).
 
 ## 3. BIBBs supported (Annex K)
@@ -47,20 +44,21 @@ see §3 and [TODO.md](../TODO.md).
 |---|---|:---:|
 | DS-RP-B | Data Sharing - ReadProperty - B | ✅ |
 | DS-RPM-B | Data Sharing - ReadPropertyMultiple - B | ✅ |
-| DS-RP-A | Data Sharing - ReadProperty - A (initiate) | partial: sent; the reply cannot be consumed (TODO.md #6) |
+| DS-RP-A | Data Sharing - ReadProperty - A (initiate) | partial: sent, and an Error, Reject, Abort or timeout is reported; the value in the answer is not decoded (TODO.md #6) |
+| DS-RPM-A | Data Sharing - ReadPropertyMultiple - A (initiate) | **no**: not sent (TODO.md #6) |
 | DS-WP-B | Data Sharing - WriteProperty - B | ✅ |
 | DS-WPM-B | Data Sharing - WritePropertyMultiple - B | ✅ |
-| DS-WP-A | Data Sharing - WriteProperty - A (initiate) | ✅ sent; the result cannot be observed in-process (TODO.md #6) |
+| DS-WP-A | Data Sharing - WriteProperty - A (initiate) | ✅ the answer (SimpleACK or Error) is reported |
 | DS-COV-B | Data Sharing - COV - B | ✅ |
-| DS-COV-A | Data Sharing - COV - A (initiate) | **no**: sent, never succeeded, notifications cannot be received (TODO.md #6) |
-| DS-ACAD-A | Data Sharing - Access Control Access Door - A (K.1.37) | **no**: only the peer door's `Present_Value` is touched |
+| DS-COV-A | Data Sharing - COV - A (initiate) | partial: the subscription's answer is reported and the notifications arrive, but their values are not decoded (TODO.md #6) |
+| DS-ACAD-A | Data Sharing - Access Control Access Door - A (K.1.37) | **no**: only the other door's `Present_Value` is touched |
 | DS-ACCDI-A | Data Sharing - Access Control Credential Data Input - A (K.1.39) | **no** (TODO.md #5) |
 | DS-ACUC-B | Data Sharing - Access Control User Configuration - B (K.1.34) | **no** - blocked on stack #2150 |
 | DS-ACSC-B | Data Sharing - Access Control Site Configuration - B (K.1.36) | **no** - blocked on stack #2150 |
 | AE-AC-B | Alarm and Event Management - Access Control - B (K.2.32) | **no** - blocked on stack #2044 |
 | AE-ACK-B | Alarm and Event - Acknowledge - B | ✅ |
 | AE-INFO-B | Alarm and Event - Information - B | ✅ |
-| AE-EL-I-B | Alarm and Event Management - Event Log - Internal - B (K.2.21) | **no**: nothing to collect - no notification is generated (#2044) |
+| AE-EL-I-B | Alarm and Event Management - Event Log - Internal - B (K.2.21) | **no**: nothing to collect - no notification is generated (stack #2044) |
 | SCHED-I-B | Scheduling - Internal - B | ✅ |
 | DM-BR-B | Device Management - Backup and Restore - B | ✅ |
 | DM-DDB-A | Device Management - Dynamic Device Binding - A | ✅ |
@@ -72,31 +70,27 @@ see §3 and [TODO.md](../TODO.md).
 | DM-RD-B | Device Management - ReinitializeDevice - B | ✅ |
 
 **DS-ACUC-B and DS-ACSC-B** (K.1.34, K.1.36) mean answering reads and writes
-of the standard properties of the access objects. At the Stack Pin (`6.x` @
-`1e7dffe2b`) five required properties cannot be served through the customer
-interface (Access Credential `Authentication_Factors`,
-`Assigned_Access_Rights`; Access Rights `Positive_Access_Rules`,
-`Negative_Access_Rules`; Access Point `Access_Doors` - each Error
-unknown-property). Access Point `Access_Event_Credential`, an Abort at
-`64b2cfac5`, now reads as the "no credential" reference. **Filed:**
-[chipkin/cas-bacnet-stack#2150](https://github.com/chipkin/cas-bacnet-stack/issues/2150).
-Earlier versions named these BIBBs "Unlock Command" and "Supervisory Command"
-and ticked them for the door and Authorization_Mode writes; that was wrong.
+of the standard properties of the access objects. With this stack version five
+required properties cannot be served through the public API (Access Credential
+`Authentication_Factors`, `Assigned_Access_Rights`; Access Rights
+`Positive_Access_Rules`, `Negative_Access_Rules`; Access Point `Access_Doors` -
+each reads as an empty list the example cannot fill). Access Point
+`Access_Event_Credential` reads as the "no credential" reference. Tracked by
+the stack team as stack #2150.
 
-**AE-AC-B** (K.2.32): the intrinsic access-event algorithm is test-tool-only,
-and the generic change-of-state algorithm rejects `objectType=accessPoint`, so
-no notification of any kind is generated. **Filed:**
-[chipkin/cas-bacnet-stack#2044](https://github.com/chipkin/cas-bacnet-stack/issues/2044).
-For the same reason **AE-EL-I-B** (K.2.21: "The B device collects the event
-notifications in an internal buffer") is not claimed: Event Log 1 exists but
-never collects anything. Earlier versions ticked it as "Enrollment".
+**AE-AC-B** (K.2.32): the access-event algorithm is not on the public API, and
+the generic change-of-state algorithm refuses an Access Point, so no
+notification of any kind is generated. Tracked by the stack team as stack
+#2044. For the same reason **AE-EL-I-B** (K.2.21: "The B device collects the
+event notifications in an internal buffer") is not claimed: Event Log 1 exists
+but never collects anything.
 
 **DS-ACAD-A** (K.1.37) requires "reading and writing all forms of all
 standard properties of Access Door objects"; this example reads and writes
-the peer door's `Present_Value` only. **DS-COV-A** has never succeeded (the
-B-ACDC peer does not execute SubscribeCOV), and **DS-ACCDI-A** (K.1.39) needs
-COV notifications received from a Credential Data Input; there is no
-customer callback to receive them. See `TODO.md` #5 and #6.
+the other door's `Present_Value` only. **DS-ACCDI-A** (K.1.39) needs the
+AuthenticationFactor values in the COV notifications from a Credential Data
+Input; key `r` subscribes to one and the notifications arrive, but their values
+are not decoded. See `TODO.md` #5 and #6.
 
 No other BIBBs are supported.
 
@@ -107,12 +101,12 @@ client) services - it is an Advanced controller, not a plain server.
 
 | Service | Initiate | Execute |
 |---|:---:|:---:|
-| ReadProperty | **yes** (`SendReadProperty`, key 'd') | **yes** |
+| ReadProperty | **yes** (`BACnetStack_SendReadProperty`, key 'd') | **yes** |
 | ReadPropertyMultiple | no | **yes** |
-| WriteProperty | **yes** (`SendWriteProperty`, key 'w') | **yes** |
+| WriteProperty | **yes** (`BACnetStack_SendWriteProperty`, key 'w') | **yes** |
 | WritePropertyMultiple | no | **yes** |
-| SubscribeCOV | **yes** (`SendSubscribeCOV`, key 'r') | **yes** (lifetimes up to 8 hours, 28800 s; up to 32 subscriptions) |
-| ConfirmedCOVNotification / UnconfirmedCOVNotification | **yes** (to SubscribeCOV subscribers, DS-COV-B) | no |
+| SubscribeCOV | **yes** (`BACnetStack_SendSubscribeCOV`, key 'r') | **yes** (lifetimes up to 8 hours, 28800 s; up to 32 subscriptions) |
+| ConfirmedCOVNotification / UnconfirmedCOVNotification | **yes** (to SubscribeCOV subscribers, DS-COV-B) | received after key 'r' and acknowledged by the stack; the values are not decoded |
 | Who-Is | **yes** (start-up) | **yes** |
 | I-Am | **yes** | - |
 | Who-Has | no | **yes** |
@@ -126,25 +120,22 @@ client) services - it is an Advanced controller, not a plain server.
 | AtomicReadFile / AtomicWriteFile | no | **yes** |
 
 An unsolicited I-Am is broadcast to the local subnet at start-up, as well as
-in response to Who-Is. The three initiated (A-side) services above also fire
-once automatically at start-up against the configured peer
-(`--peerIp` / `--peerPort`, default `127.0.0.1:47809`) so a scripted/headless
-run exercises them without a human pressing a key - see the README's A-side
-section. **The stack has no customer-facing callback to observe the peer's
-reply to an initiated request** (`TODO.md` #6); this device's own console
-only confirms the local stack accepted the `Send*` call for transmission.
+in response to Who-Is. The three initiated services above are also sent once at
+start-up to the device at `--peerIp` / `--peerPort` (default
+`127.0.0.1:47809`), so a run with no keyboard sends them too - see the README's
+"Acting as a client" section. The client hooks report each answer that carries
+no data (SimpleACK, Error, Reject, Abort, timeout); the value in a
+ReadProperty-ACK or a COV notification is not decoded (`TODO.md` #6).
 
 ## 5. Segmentation capability
 
 Segmentation is **supported in both directions**
-(`Segmentation_Supported` = `segmented-both`), by the stack: at `6.x` @
-`64b2cfac5` the customer build compiles `STACK_OPTION_SEGMENTATION` in (stack
-#2992), and this example keeps the stack's defaults - `Max_Segments_Accepted`
-16 and `APDU_Segment_Timeout` read on the wire. Table 12-13 footnote 1: "These
-properties are required if, and shall be present only if, segmentation of any
-kind is supported". `Max_APDU_Length_Accepted` is 1476 octets, the BACnet/IP
-maximum. (At the previous pin, `abd4cee1`, this example answered
-`no-segmentation`.)
+(`Segmentation_Supported` = `segmented-both`), by the stack: the customer
+build compiles `STACK_OPTION_SEGMENTATION` in, and this example keeps the
+stack's defaults - `Max_Segments_Accepted` 16 and `APDU_Segment_Timeout` read
+on the wire. Table 12-13 footnote 1: "These properties are required if, and
+shall be present only if, segmentation of any kind is supported".
+`Max_APDU_Length_Accepted` is 1476 octets, the BACnet/IP maximum.
 
 ## 6. Standard object types supported
 
@@ -191,7 +182,7 @@ BACnet/SC, MS/TP, Ethernet (Annex H) and PTP are not supported.
 
 Static device binding is **not supported**. The device answers Who-Is/Who-Has
 and separately initiates confirmed requests (ReadProperty, WriteProperty,
-SubscribeCOV) against a peer whose address is supplied on the command line
+SubscribeCOV) to another device whose address is supplied on the command line
 (`--peerIp` / `--peerPort`) rather than resolved through a device-binding
 lookup, so it never builds a `Device_Address_Binding` entry of its own.
 
@@ -281,7 +272,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | State_Text *(optional, enabled)* | BACnetARRAY[N] of CharacterString | app | no |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### Access Door 1 "Cobalt" - door command (canonical: B-ACDC). commandable BACnetDoorValue (lock/unlock); 16-slot Priority_Array, Relinquish_Default lock(0); Door_Status/Lock_Status/Secured_Status derived from the effective Present_Value. WriteProperty-verified on the wire: unlock -> Present_Value=unlock, Lock_Status=unlocked. Also SCHED-I-B's write target (Saffron)
+### Access Door 1 "Cobalt" - door command. commandable BACnetDoorValue (lock/unlock); 16-slot Priority_Array, Relinquish_Default lock(0); Door_Status/Lock_Status/Secured_Status derived from the effective Present_Value. WriteProperty-verified on the wire: unlock -> Present_Value=unlock, Lock_Status=unlocked. Also SCHED-I-B's write target (Saffron)
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -304,7 +295,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 | Current_Command_Priority | BACnetOptionalUnsigned | stack | no |
 
-### Credential Data Input 1 "Flax" - canonical pattern: B-ACCR. AuthenticationFactor (a four-octet demo badge) via GetPropertyOctetString + GetPropertyAuthenticationFactorFormat for Supported_Formats, which lists simple-number32 (4); Update_Time (NOT Present_Value) is DS-COV-B subscribable, per B-ACCR's file header. WriteProperty-verified: RP returns a real AuthenticationFactor and Update_Time=08:00:00.00 at start-up
+### Credential Data Input 1 "Flax" - AuthenticationFactor (a four-octet demo badge) via GetPropertyOctetString + GetPropertyAuthenticationFactorFormat for Supported_Formats, which lists simple-number32 (4); Update_Time (NOT Present_Value) is DS-COV-B subscribable (a repeated badge read changes Update_Time, not Present_Value). WriteProperty-verified: RP returns a real AuthenticationFactor and Update_Time=08:00:00.00 at start-up
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -319,7 +310,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Update_Time | BACnetTimeStamp | app | no |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### Access Point 1 "Copper" - AE-AC-B NOT claimed (TODO.md, chipkin/cas-bacnet-stack#2044): the intrinsic access-event algorithm is test-tool-only, AND the generic SetIntrinsicChangeOfStateAlgorithmUnsigned substitute rejects objectType=accessPoint - confirmed by calling it. So no intrinsic engine is armed here and no notification is produced; Access_Event is a plain read/write property only (WriteProperty accepted and read back at 6.x @ 64b2cfac5 - stack #2151 fixed). STACK GAP (chipkin/cas-bacnet-stack#2150): Access_Doors answers Error unknown-property and Access_Event_Credential answers Abort(other) - read by the discovery Wire Test at 64b2cfac5. Authorization_Mode is writable (authorize/denyAll) and stored; nothing reads it
+### Access Point 1 "Copper" - AE-AC-B NOT claimed (TODO.md #1, stack #2044): the access-event algorithm is not on the public API, and the generic SetIntrinsicChangeOfStateAlgorithmUnsigned refuses an Access Point. So no intrinsic engine is armed here and no notification is produced; Access_Event is a plain read/write property only (WriteProperty accepted and read back). STACK GAP (stack #2150): Access_Doors reads as an empty list the example cannot fill; Access_Event_Credential reads as the no-credential reference. Authorization_Mode is writable (authorize/denyAll) and stored; nothing reads it
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -345,7 +336,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Priority_For_Writing | Unsigned(1..16) | ⚠ stack default (Generic UnsignedInteger default: `0`) | no |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### Access Zone 1 "Ebony" - Occupancy_State (normal) wire-verified. Every listed property reads as a value at 6.x @ 64b2cfac5 (discovery Wire Test); per stack #2150 Entry_Points/Exit_Points are always an empty list and cannot be filled through the customer interface
+### Access Zone 1 "Ebony" - Occupancy_State (normal) wire-verified. Every listed property reads as a value (discovery Wire Test); per stack #2150 Entry_Points/Exit_Points are always an empty list and cannot be filled through the customer interface
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -365,7 +356,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Exit_Points | BACnetLIST of BACnetDeviceObjectReference | stack default, accepted (None known - a read fails with `unknown-property` or an empt) | no |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### Access Credential 1 "Coral" - Credential_Status (active) wire-verified. STACK GAP (chipkin/cas-bacnet-stack#2150): Authentication_Factors (required BACnetARRAY of BACnetCredentialAuthenticationFactor) and Assigned_Access_Rights (required BACnetARRAY of BACnetAssignedAccessRights) answer Error unknown-property - read by the discovery Wire Test at 6.x @ 64b2cfac5 (Authentication_Factors answered Abort(other) at 6.0.21)
+### Access Credential 1 "Coral" - Credential_Status (active) wire-verified. STACK GAP (stack #2150): Authentication_Factors (required BACnetARRAY of BACnetCredentialAuthenticationFactor) and Assigned_Access_Rights (required BACnetARRAY of BACnetAssignedAccessRights) read as an empty list the example cannot fill (discovery Wire Test)
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -384,7 +375,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Assigned_Access_Rights | BACnetARRAY[N] of BACnetAssignedAccessRights | stack default, accepted (None known - a read fails with `unknown-property` or an empt) | no |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### Access Rights 1 "Cyan" - Enable (true) wire-verified. STACK GAP (chipkin/cas-bacnet-stack#2150): Positive_Access_Rules and Negative_Access_Rules (required BACnetARRAY of BACnetAccessRule, no typed callback) answer Error unknown-property - read by the discovery Wire Test at 6.x @ 64b2cfac5 (Negative_Access_Rules answered Abort(other) at 6.0.21)
+### Access Rights 1 "Cyan" - Enable (true) wire-verified. STACK GAP (stack #2150): Positive_Access_Rules and Negative_Access_Rules (required BACnetARRAY of BACnetAccessRule, no typed callback) read as an empty list the example cannot fill (discovery Wire Test)
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -399,7 +390,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Positive_Access_Rules | BACnetARRAY[N] of BACnetAccessRule | stack default, accepted (None known - a read fails with `unknown-property` or an empt) | no |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### Access User 1 "Denim" - Profile delta object (B-AACC only, not in B-ACC-CPP). Object_Name/Global_Identifier (writable) wire-verified. Reliability/User_Type left to the stack's own documented generic defaults (property-profile-reference.md: both "Generic Enumerated default: 0"), not app-served. Credentials (required BACnetLIST of BACnetDeviceObjectReference) reads as an empty list at 6.x @ 64b2cfac5 and cannot be filled: no customer-facing Get callback, the same gap class as stack #2150 (TODO.md #2)
+### Access User 1 "Denim" - New in this profile (B-ACC has no Access User). Object_Name/Global_Identifier (writable) wire-verified. Reliability/User_Type left to the stack's defaults (both 0), not app-served. Credentials (required BACnetLIST of BACnetDeviceObjectReference) reads as an empty list and cannot be filled: no customer-facing Get callback, the same gap class as stack #2150 (TODO.md #2)
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -415,7 +406,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Credentials | BACnetLIST of BACnetDeviceObjectReference | stack default, accepted (None known - a read fails with `unknown-property` or an empt) | no |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### Event Log 1 "Beige" - AE-EL-I-B NOT claimed: nothing is logged, because no notification is generated (#2044). Added with BACnetStack_AddEventLogObject; Property_List/Status_Flags are stack-generated (accepted here only because the generic table does not credit AddEventLogObject's own storage), Event_State/Enable are the object's stack-held defaults (Enable left off - this example generates no notifications for it to capture, per TODO.md #1). Record_Count=0 wire-verified. Log_Buffer answers ReadProperty with read-access-denied, as cl. 12.27.13 requires (ReadRange only). The 'Failed to set the date/time' log flood this object caused at 6.0.21 (chipkin/cas-bacnet-stack#2045) is gone at 6.x @ 64b2cfac5
+### Event Log 1 "Beige" - AE-EL-I-B NOT claimed: nothing is logged, because no notification is generated (#2044). Added with BACnetStack_AddEventLogObject; Property_List/Status_Flags are stack-generated, Event_State/Enable are the object's stack-held defaults (Enable left off - this example generates no notifications for it to capture, per TODO.md #1). Record_Count=0 wire-verified. Log_Buffer answers ReadProperty with read-access-denied, as cl. 12.27.13 requires (ReadRange only)
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -432,7 +423,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Record_Count | Unsigned32 | ⚠ stack default (Generic UnsignedInteger default: `0`) | no |
 | Total_Record_Count | Unsigned32 | ⚠ stack default (Generic UnsignedInteger default: `0`) | no |
 
-### Schedule 1 "Saffron" - SCHED-I-B (canonical pattern: B-AAC). Writes Cobalt's Present_Value (BACnetDoorValue, datatype 9=Enumerated) at priority 12: unlock weekdays 08:00, lock the rest of the time (Schedule_Default), plus one 2026-12-25 lock exception (inline calendar-Date form - see Cream's note). All Schedule-owned properties are genuinely populated by BACnetStack_AddScheduleObject/AddScheduleWeeklyTimeValue/SetScheduleDefault/etc at start-up; marked accepted only because the generic table does not credit this object-specific host-configuration API
+### Schedule 1 "Saffron" - SCHED-I-B. Writes Cobalt's Present_Value (BACnetDoorValue, datatype 9=Enumerated) at priority 12: unlock weekdays 08:00, lock the rest of the time (Schedule_Default), plus one 2026-12-25 lock exception (inline calendar-Date form - see Cream's note). All Schedule-owned properties are genuinely populated by BACnetStack_AddScheduleObject/AddScheduleWeeklyTimeValue/SetScheduleDefault/etc at start-up
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -449,7 +440,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Out_Of_Service | Boolean | app | no |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### Calendar 1 "Cream" - Added with the generic BACnetStack_AddObject, so Date_List is empty. Stack issue #963 is closed and the stack's Calendar engine is on the customer interface at 6.x @ 64b2cfac5 (AddCalendarObject, AddCalendarDateEntry, AddScheduleExceptionEventWithCalendarReference); moving Cream to it is example work not yet done. Saffron's one exception uses the inline calendar-Date form instead of a Cream reference, so this does not affect Saffron's own behaviour
+### Calendar 1 "Cream" - Added with the generic BACnetStack_AddObject, so Date_List is empty. The stack's Calendar engine is on the public API (AddCalendarObject, AddCalendarDateEntry, AddScheduleExceptionEventWithCalendarReference); moving Cream to it is example work not yet done. Saffron's one exception uses the inline calendar-Date form instead of a Cream reference, so this does not affect Saffron's own behaviour
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -460,7 +451,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | Date_List | BACnetLIST of BACnetCalendarEntry | stack default, accepted (None known - a read fails with `unknown-property` or an empt) | no |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### File 1 "Ivory" - DM-BR-B backup/restore payload carrier - stream access, in-memory 4KB buffer via BACnetStack_RegisterCallbackReadFile/WriteFile. File_Type/File_Size/Modification_Date/Archive/Read_Only all have NO stack default per property-profile-reference.md and are all served here. File_Size=0 wire-verified (stack #2152 fixed). A live AtomicReadFile during an active backup session aborted at 6.0.21; not re-tested at 6.x @ 64b2cfac5. Backup_And_Restore_State transitions wire-verified: idle -> performing-abackup (ReinitializeDevice startBackup accepted) -> idle (endBackup accepted)
+### File 1 "Ivory" - DM-BR-B backup/restore payload carrier - stream access, in-memory 4KB buffer via BACnetStack_RegisterCallbackReadFile/WriteFile. File_Type/File_Size/Modification_Date/Archive/Read_Only all have NO stack default and are all served here. File_Size=0 wire-verified. A live AtomicReadFile during an active backup session aborted at 6.0.21; not re-tested since (TODO.md #4). Backup_And_Restore_State transitions wire-verified: idle -> performing-abackup (ReinitializeDevice startBackup accepted) -> idle (endBackup accepted)
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -475,7 +466,7 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 | File_Access_Method | BACnetFileAccessMethod | stack | no |
 | Property_List | BACnetARRAY[N] of BACnetPropertyIdentifier | stack | no |
 
-### Notification Class 1 "Crimson" - Genuinely populated by BACnetStack_AddNotificationClassObject/AddRecipientToNotificationClass at start-up (same convention as B-LSC's Crimson); accepted only because the generic table cannot credit that host-configuration API. Currently unused for alarm routing given TODO.md #1's finding (no algorithm can be armed on Copper) - kept in the object model because AddRecipientToNotificationClass/SetAlarmsAndEventsForObjectEnabled were still exercised and returned success. Recipient_List is writable (BACnetStack_SetPropertyWritable; the stack stores a written list): the seeded entry is the default, and a read-only list would have to be cl. 12.21's single unconfirmed local-broadcast entry with Process Identifier 0
+### Notification Class 1 "Crimson" - Genuinely populated by BACnetStack_AddNotificationClassObject/AddRecipientToNotificationClass at start-up. Currently unused for alarm routing: no algorithm can be armed on Copper (TODO.md #1). It is kept because it is the routing an access event would use. Recipient_List is writable (BACnetStack_SetPropertyWritable; the stack stores a written list): the seeded entry is the default, and a read-only list would have to be cl. 12.21's single unconfirmed local-broadcast entry with Process Identifier 0
 
 | Property | Datatype | Served by | Writable |
 |---|---|---|:---:|
@@ -511,5 +502,4 @@ Every object this example creates, and every REQUIRED property of each (per ANSI
 - [README.md](../README.md) - what this example is and how to build it.
 - [TUTORIAL.md](../TUTORIAL.md) - how to extend it, and how to keep this
   document honest when you do.
-- [TODO.md](../TODO.md) - every known gap, verified against the pin and/or
-  the wire, with filed stack issues.
+- [TODO.md](../TODO.md) - every known gap, and what each needs.

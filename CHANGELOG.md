@@ -10,12 +10,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Updated to CAS BACnet Stack 6.x `83e04a2d` (6.1.2, 2026-12-02).
+- **The client keys report the answers** (#7). `main.cpp` registers the stack's
+  client hooks (SimpleACK, Error, Reject, Abort, timeout) and prints the answer
+  to each ReadProperty, WriteProperty and SubscribeCOV it sends, matched by
+  invoke id. The README and TODO.md no longer say the API has no way to observe
+  a WriteProperty SimpleACK; they say which answers carry data and are not
+  decoded (a ReadProperty-ACK, a COV notification).
+- **Key `r` subscribes to a credential reader** (#7): SubscribeCOV now goes to
+  the other device's Credential Data Input 1, which a credential reader such
+  as B-ACCR-CPP serves with COV. The door controller B-ACDC-CPP does not
+  execute SubscribeCOV, so `r` never succeeded against it.
+- **README in the series order:** "What is the B-AACC profile?", the device,
+  the scenario (with acting as a client, scheduling, and communication
+  control, restart, backup and restore under it), what the example supports,
+  and the rest. The Blocked Example note says Chipkin has not yet added the
+  missing parts to the public API, instead of quoting an internal decision.
+- **Links to the stack documentation on bacnetstack.com:** the profile and BIBB
+  pages, building the examples and presets, troubleshooting and debug logging,
+  the new-device checklist, serving property values, the property callbacks,
+  the Network Port, the `BACnetStack_Tick()` lifecycle, alarms, the device
+  clock, DeviceCommunicationControl, ReinitializeDevice and client requests.
+  The README's "What is BACnet?" now points to the BACnet primer.
+- **The profile example table** links each profile to its bacnetstack.com page,
+  and names the stack issues blocked examples wait on without linking them.
+- **`main.cpp` sections are numbered 1 to 9** and say what each does (the old
+  1, 2, 2a, 2b, 2.5, 3). The 15-byte ReadProperty/WriteProperty element layout
+  is drawn next to `PackReadPropertyElement()`. The property callback section
+  explains the `errorCode` argument and the stack's fallback in a few lines.
+- **Plain words, no internal material:** history notes ("earlier versions
+  said"), the stack owner's ruling, internal stack file and test-tool names,
+  references to files the reader does not have, private stack issue links and
+  undefined terms ("Peer", "A-side", "Profile Function", "Stack Pin") are gone
+  from the code and docs. Where the code was copied from is in AGENTS.md.
+- `docs/plan.md` (a stub) is removed.
 
 ### Fixed
 
 - The Device's Description is now under the stack's 255-octet limit. At 287
   octets, stack 6.1.2 answered a ReadProperty of it with an Error
-  (value-out-of-range), and the discovery Wire Test failed (#8).
+  (value-out-of-range), and the discovery Wire Test failed (#8). It is now 237
+  octets, and a `static_assert` stops a longer one from compiling.
+- **COV notifications from a subscribed device are acknowledged.** The device
+  did not execute ConfirmedCOVNotification, so it answered the notifications
+  its own SubscribeCOV brought with Reject `unrecognized-service`. It now
+  enables Confirmed- and UnconfirmedCOVNotification.
+- **The client section's comment named the B-ACDC door controller "Chipkin
+  Example B-AACC"**; it is "Chipkin Example B-ACDC", and the comment is
+  rewritten (#7).
+- **The Network Port's `APDU_Length` branch is removed**: the stack answers it
+  for a BACnet/IP port. The TUTORIAL no longer says a forgotten `Object_Name`
+  reads as "undefined"; it reads as "Object <type>,<instance>".
 
 ## [1.1.1] - 2026-11-02
 
