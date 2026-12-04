@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Updated to CAS BACnet Stack 6.x `83e04a2d` (6.1.2, 2026-12-02).
+
+### Fixed
+
+- The Device's Description is now under the stack's 255-octet limit. At 287
+  octets, stack 6.1.2 answered a ReadProperty of it with an Error
+  (value-out-of-range), and the discovery Wire Test failed (#8).
+
 ## [1.1.1] - 2026-11-02
 
 Built on CAS BACnet Stack 6.x (`1e7dffe2b`).
