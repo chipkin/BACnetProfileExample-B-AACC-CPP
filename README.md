@@ -43,7 +43,7 @@ credential reader.
 
 > **Versions:** this document describes **example v1.1.1**, built and verified
 > against **CAS BACnet Stack 6.0.23** (`6.x` @ `1e7dffe2b`), at
-> **Protocol_Revision 30**, with the vendored `common/` helper at **v3.6.1**.
+> **Protocol_Revision 30**, with the vendored `common/` helper at **v3.7.0**.
 > Running the example prints all three - if what it prints disagrees with this
 > line, trust the program and check `CHANGELOG.md`.
 
@@ -185,8 +185,8 @@ bacnetstack.com.
 ### Communication control, restart, backup and restore (DM-DCC-B, DM-RD-B, DM-BR-B)
 
 DeviceCommunicationControl and ReinitializeDevice share one password check
-(`PasswordAccepted()` in `main.cpp`, against the `DCC_PASSWORD` constant; empty
-by default). The stack runs the enable/disable state machine. A
+(`CASExampleHelper::PasswordMatches()`), set with `--dcc-password` (empty by
+default: no password required). The stack runs the enable/disable state machine. A
 ReinitializeDevice COLDSTART or WARMSTART is accepted, then carried out about a
 second later by the main loop, so the SimpleACK reaches the client first.
 
@@ -350,7 +350,7 @@ Expected output (no other device running at the default `--peerPort`):
 ```
 BACnet Advanced Access Control Controller (B-AACC) Example - C++ v1.1.1
 CAS BACnet Stack version: 6.0.23.0
-Common helper (common/) version: 3.6.1
+Common helper (common/) version: 3.7.0
 FYI: Listening for BACnet/IP on UDP port 47808 (Network Port 1).
 TX 21 bytes to 192.168.3.255:47808 (broadcast) (Network Port 1) - Unconfirmed: I-Am
 TX 8 bytes to 192.168.3.255:47808 (broadcast) (Network Port 1) - Unconfirmed: Who-Is
@@ -381,6 +381,7 @@ firewall. To use a different port, pass `--port` (see below).
 | `--port <n>` | `47808` | UDP port to listen on (BACnet/IP). |
 | `--deviceID <n>` | `389010` | The device's BACnet instance number (BACnet requires this to be configurable). |
 | `--deviceName <text>` | `Chipkin Example B-AACC` | The Device object's `Object_Name`, 1..255 bytes, no control characters. It must be unique across the BACnet internetwork, so give every unit its own (BACnet requires it to be configurable, like the instance). An invalid value prints a warning and keeps the default. |
+| `--dcc-password <string>` | none | Require this password on DeviceCommunicationControl and ReinitializeDevice. Prints a `FYI: ... require a password` line at start-up (never the password). It crosses the wire in plaintext: a guard against accidents, not security. |
 | `--peerIp <a.b.c.d>` | `127.0.0.1` | The IP address of the device the client keys send to. |
 | `--peerPort <n>` | `47809` | The UDP port of that device. |
 | `--xml` | off | Print every received and sent BACnet message as an indented XML block instead of a one-line summary (very verbose; for protocol debugging). |

@@ -7,9 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`--dcc-password <string>`** sets the DeviceCommunicationControl and
+  ReinitializeDevice password at start-up (default empty: no password
+  required); the start-up says when one is set, never what it is. It replaces
+  the `DCC_PASSWORD` constant in `main.cpp`.
+
 ### Changed
 
 - Updated to CAS BACnet Stack 6.x `83e04a2d` (6.1.2, 2026-12-02).
+- **The password check is common/'s `PasswordMatches`**; the example's own
+  `PasswordAccepted()` is removed.
+- **`--help` lists every option the example reads**: `--dcc-password`, and
+  `--peerIp` / `--peerPort` (`PrintExampleOptions()`).
+- **`tests/discovery_test.py`** describes its three named Network Port reads
+  instead of citing issue numbers, in its comments and check messages.
+- The README and AGENTS.md name the vendored `common/` helper 3.7.0.
 - **The client keys report the answers** (#7). `main.cpp` registers the stack's
   client hooks (SimpleACK, Error, Reject, Abort, timeout) and prints the answer
   to each ReadProperty, WriteProperty and SubscribeCOV it sends, matched by

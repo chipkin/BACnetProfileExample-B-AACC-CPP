@@ -112,7 +112,8 @@
 // = nudge Analog Input 1 by +/-1.1, d / w / r = send ReadProperty /
 // WriteProperty / SubscribeCOV to the other device. A WriteProperty to Copper's
 // Access_Event stands in for a credential read. Command line: --port <n>,
-// --deviceID <n>, --deviceName <text>, --peerIp <a.b.c.d>, --peerPort <n>, --xml.
+// --deviceID <n>, --deviceName <text>, --dcc-password <string>, --peerIp <a.b.c.d>,
+// --peerPort <n>, --xml.
 //
 // All the UDP/stack plumbing lives in common/CASExampleHelper so this file can
 // stay focused on the BACnet logic.
@@ -202,11 +203,14 @@ static_assert(sizeof(DEVICE_DESCRIPTION) - 1 <= 255,
 static const char* VENDOR_NAME = "Chipkin Automation Systems";
 static const char* MODEL_NAME = "CAS BACnet Stack Example - B-AACC";
 
-// DeviceCommunicationControl / ReinitializeDevice password. "" = no password
-// required. Pick a real password (and store it somewhere other than a compiled-in
-// string literal) before shipping a product - this is what stops a stranger on
-// the network from disabling your device's communications or forcing a restart.
-static const char* DCC_PASSWORD = "";
+// DeviceCommunicationControl password. A management station may include a password
+// with a DeviceCommunicationControl (or ReinitializeDevice) request; the device
+// accepts the command only if it matches. Empty = accept any request (no password
+// required). The default is empty; `--dcc-password <string>` sets it at start-up
+// (main() below). It crosses the wire in PLAINTEXT - a guard against accidents, not
+// a security boundary. In your product, set it from your own configuration.
+static const char* DEFAULT_DCC_PASSWORD = "";  // "" = no password required
+static const char* g_dccPassword = DEFAULT_DCC_PASSWORD;
 
 // Application_Software_Version (12) is just APP_VERSION - one source of
 // truth, so it can never drift from what --version/the startup banner
@@ -1250,28 +1254,6 @@ bool SetPropertyNull(const uint32_t deviceInstance, const uint16_t objectType,
 // password-failure.
 // -----------------------------------------------------------------------------
 
-// The password check both services share. A device with no configured password
-// (DCC_PASSWORD == "") accepts any request. The stack hands over the password
-// with its length; compare the length first, then the bytes - never strcmp a
-// BACnet CharacterString, which may legitimately contain a NUL. The byte loop
-// does not stop at the first wrong byte, but do not read it as a security
-// measure: the password crosses the wire in PLAINTEXT, so it is a guard against
-// accidents, not a security boundary. If you need real protection, use BACnet/SC.
-static bool PasswordAccepted(const char* password, uint32_t passwordLength) {
-    const uint32_t requiredLength = (uint32_t)strlen(DCC_PASSWORD);
-    if (requiredLength == 0) {
-        return true; // no password required
-    }
-    if (password == NULL || passwordLength != requiredLength) {
-        return false;
-    }
-    unsigned diff = 0;
-    for (uint32_t i = 0; i < requiredLength; ++i) {
-        diff |= (unsigned)((unsigned char)password[i] ^ (unsigned char)DCC_PASSWORD[i]);
-    }
-    return diff == 0;
-}
-
 bool DeviceCommunicationControl(const uint32_t deviceInstance, const uint8_t enableDisable,
                                 const char* password, const uint8_t passwordLength,
                                 const bool useTimeDuration, const uint16_t timeDuration,
@@ -1280,7 +1262,8 @@ bool DeviceCommunicationControl(const uint32_t deviceInstance, const uint8_t ena
         *errorCode = ERROR_CODE_OPTIONAL_FUNCTIONALITY_NOT_SUPPORTED;
         return false;
     }
-    if (!PasswordAccepted(password, passwordLength)) {
+    // The password crosses the wire in plaintext: a guard against accidents, not a security boundary.
+    if (!CASExampleHelper::PasswordMatches(password, passwordLength, g_dccPassword)) {
         printf("DeviceCommunicationControl: REJECTED (password failure)\n");
         *errorCode = ERROR_CODE_PASSWORD_FAILURE;
         return false;
@@ -1315,7 +1298,8 @@ bool ReinitializeDevice(const uint32_t deviceInstance, const uint32_t reinitiali
         *errorCode = ERROR_CODE_OPTIONAL_FUNCTIONALITY_NOT_SUPPORTED;
         return false;
     }
-    if (!PasswordAccepted(password, passwordLength)) {
+    // The password crosses the wire in plaintext: a guard against accidents, not a security boundary.
+    if (!CASExampleHelper::PasswordMatches(password, passwordLength, g_dccPassword)) {
         printf("ReinitializeDevice: REJECTED (password failure)\n");
         *errorCode = ERROR_CODE_PASSWORD_FAILURE;
         return false;
@@ -1562,7 +1546,13 @@ static const uint8_t BACNET_DATATYPE_ENUMERATED = 9;
 static uint32_t g_peerDoorDemoValue = DOOR_VALUE_UNLOCK; // the next 'w' writes this, then toggles
 
 // --peerIp / --peerPort. The shared helper parses only the options every example
-// has, so this one is parsed here.
+// has, so these are parsed here, and PrintExampleOptions() lists them in --help.
+static void PrintExampleOptions() {
+    printf("  --peerIp <a.b.c.d> IP address of the device the client keys send to.\n");
+    printf("                    Default 127.0.0.1.\n");
+    printf("  --peerPort <n>    UDP port of that device (1..65535). Default 47809.\n");
+}
+
 static void ParsePeerArgs(int argc, char** argv) {
     for (int i = 1; i < argc - 1; ++i) {
         if (strcmp(argv[i], "--peerPort") == 0) {
@@ -1819,20 +1809,27 @@ int main(int argc, char** argv) {
         g_firmwareRevision = buf;
     }
 
-    // The help lists only the options this example reads: no --dcc-password (the
-    // DeviceCommunicationControl / ReinitializeDevice password is the DCC_PASSWORD
-    // constant above, not a command-line option), and --deviceName (read below).
+    // The help lists exactly the options this example reads: --dcc-password (a
+    // B-AACC executes DeviceCommunicationControl and ReinitializeDevice),
+    // --deviceName and --xml (below), and its own --peerIp / --peerPort
+    // (PrintExampleOptions(), section 8).
+    CASExampleHelper::SetExampleOptionsHelp(PrintExampleOptions);
     if (CASExampleHelper::HandleHelpAndVersionArgs(argc, argv, APP_NAME, APP_VERSION,
-                                                   false,   // no --dcc-password
+                                                   true,    // --dcc-password
                                                    true)) { // --deviceName
         return 0;
     }
     const uint16_t port = CASExampleHelper::ParsePortArg(argc, argv, 47808);
     g_deviceInstance = CASExampleHelper::ParseDeviceIdArg(argc, argv, g_deviceInstance);
     g_deviceName = CASExampleHelper::ParseDeviceNameArg(argc, argv, DEVICE_NAME);
+    g_dccPassword = CASExampleHelper::ParseDccPasswordArg(argc, argv, DEFAULT_DCC_PASSWORD);
     CASExampleHelper::ParseXmlLogArg(argc, argv); // --xml: dump every RX/TX frame as XML instead of one line (off by default)
     ParsePeerArgs(argc, argv); // --peerIp / --peerPort - the other device (see section 8)
     CASExampleHelper::PrintVersion(APP_NAME, APP_VERSION);
+    if (g_dccPassword[0] != '\0') {
+        // Say THAT a password is set, never what it is.
+        printf("FYI: DeviceCommunicationControl and ReinitializeDevice require a password (--dcc-password).\n");
+    }
 
     if (!CASExampleHelper::SetupUDP(port)) {
         return 1;

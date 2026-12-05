@@ -66,8 +66,8 @@ and must be able to build it with the two commands above.
 ## Run
 
 ```bash
-./build/BACnetExampleBAACC [--port 47808] [--deviceID 389010] [--deviceName "Chipkin Example B-AACC"] [--peerIp 127.0.0.1] [--peerPort 47809]   # Linux/macOS
-.\build\Release\BACnetExampleBAACC.exe [--port 47808] [--deviceID 389010] [--deviceName "Chipkin Example B-AACC"] [--peerIp 127.0.0.1] [--peerPort 47809]   # Windows
+./build/BACnetExampleBAACC [--port 47808] [--deviceID 389010] [--deviceName "Chipkin Example B-AACC"] [--dcc-password <string>] [--peerIp 127.0.0.1] [--peerPort 47809] [--xml]   # Linux/macOS
+.\build\Release\BACnetExampleBAACC.exe [--port 47808] [--deviceID 389010] [--deviceName "Chipkin Example B-AACC"] [--dcc-password <string>] [--peerIp 127.0.0.1] [--peerPort 47809] [--xml]   # Windows
 ```
 
 Interactive keys while running: `h` help, `q` quit, up/down nudge Analog
@@ -106,7 +106,8 @@ SendReadProperty/SendWriteProperty/SendSubscribeCOV against the peer.
 - Cobalt (Access Door) is **commandable**: store the 16-slot `Priority_Array`
   + `Relinquish_Default` in the app; let the stack resolve `Present_Value`.
 - DeviceCommunicationControl (DM-DCC-B): the stack runs the enable/disable
-  state machine; the callback just validates `DCC_PASSWORD` and logs.
+  state machine; the callback just checks the password (`CASExampleHelper::PasswordMatches`
+  against `--dcc-password`) and logs.
 - ReinitializeDevice (DM-RD-B **and** DM-BR-B): never restart inside the
   callback - record a deadline for COLDSTART/WARMSTART
   (`CASExampleHelper::RequestRestart`); for the five backup/restore states
