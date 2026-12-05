@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ReinitializeDevice password at start-up (default empty: no password
   required); the start-up says when one is set, never what it is. It replaces
   the `DCC_PASSWORD` constant in `main.cpp`.
+- **`tests/dcc_test.py`**, a Wire Test for `--dcc-password`: a wrong or missing
+  password is refused on DeviceCommunicationControl and ReinitializeDevice
+  (SECURITY / PASSWORD_FAILURE), plain DISABLE is refused, and with
+  DISABLE_INITIATION the device still answers reads and Who-Is.
 
 ### Changed
 

@@ -110,6 +110,25 @@ event notification (TODO.md #1).
 Before the fix the device acknowledged both requests but Local_Date / Local_Time
 kept reporting the host clock.
 
+## `dcc_test.py` - DeviceCommunicationControl and ReinitializeDevice, with a password (DM-DCC-B, DM-RD-B)
+
+The device is started with `--dcc-password olive`.
+
+1. The console says a password is required, and does not print it.
+2. **When it fails:** DISABLE_INITIATION with a wrong password, and with none,
+   and ReinitializeDevice (WARMSTART) with a wrong password -> SECURITY /
+   PASSWORD_FAILURE (cl. 16.1.1.3.1); the deprecated DISABLE with the right
+   password -> SERVICES / SERVICE_REQUEST_DENIED (Protocol_Revision 30). The
+   device still answers a ReadProperty.
+3. DISABLE_INITIATION with the right password -> SimpleACK and a console line;
+   a ReadProperty and a Who-Is are still answered (cl. 16.1.2).
+4. ENABLE with the right password -> SimpleACK; the device answers as before.
+5. Started without `--dcc-password`, a request with no password is accepted.
+
+A ReinitializeDevice with the right password is not sent: the device would restart.
+
+Mutation check (2026-12-05): with the DeviceCommunicationControl callback ignoring the password, the run fails 12/14 (both "When it fails" DISABLE_INITIATION checks get a SimpleACK).
+
 ## It fails without the fix
 
 The example's own three defects this test found were fixed in `main.cpp` in

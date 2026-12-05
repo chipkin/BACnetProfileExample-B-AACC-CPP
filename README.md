@@ -457,6 +457,7 @@ python tests\run_wire_tests.py --exe build\Release\BACnetExampleBAACC.exe   # Wi
 | `discovery_test.py` | Every listed property of every object reads as a value |
 | `recipient_list_test.py` | Notification Class 1's `Recipient_List` is writable and reads back what was written |
 | `time_sync_test.py` | TimeSynchronization and UTCTimeSynchronization move the Device's `Local_Date` / `Local_Time` |
+| `dcc_test.py` | `--dcc-password` guards DeviceCommunicationControl and ReinitializeDevice: a wrong or missing password is refused, the right one accepted; DISABLE_INITIATION keeps the device answering |
 
 It ends with `ALL WIRE TESTS PASSED` (exit 0). CI runs it on Linux after the
 smoke test. [tests/README.md](tests/README.md) says what each check proves. It
