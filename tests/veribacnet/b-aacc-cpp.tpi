@@ -159,9 +159,9 @@ apdu-segment-timeout: 5000
 apdu-timeout: 10000
 application-software-version: "1.1.1"
 daylight-savings-status: ?
-description: ""
+description: "Chipkin CAS BACnet Stack example - B-AACC (Advanced Access Control Controller). Blocked Example: no access control (stack #2150, #2044). DS-RP/RPM/WP/WPM-B, DS-COV-B, AE-ACK-B, AE-INFO-B, SCHED-I-B, DM-BR-B, DM-DCC-B, DM-RD-B, time sync."
 device-address-binding: ?
-firmware-revision: "6.0.23.0"
+firmware-revision: "6.1.2.0"
 local-date: ?
 local-time: ?
 max-apdu-length-accepted: 1476
@@ -169,7 +169,7 @@ model-name: "CAS BACnet Stack Example - B-AACC"
 number-of-apdu-retries: 3
 object-list: {(analog-input, 1), (binary-input, 1), (calendar, 1), (device, 389010), (file, 1), (multi-state-input, 1), (notification-class, 1), (schedule, 1), (event-log, 1), (access-door, 1), (access-credential, 1), (access-point, 1), (access-rights, 1), (access-user, 1), (access-zone, 1), (credential-data-input, 1), (network-port, 1)}
 protocol-object-types-supported: (T,F,F,T,F,F,T,F,T,F,T,F,F,T,F,T,F,T,F,F,F,F,F,F,F,T,F,F,F,F,T,F,T,T,T,T,T,T,F,F,F,F,F,F,F,F,F,F,F,F,F,F,F,F,F,F,T,F,F,F,F,F,F,F,F)
-protocol-services-supported: (T,F,T,F,F,T,T,T,F,F,F,F,T,F,T,T,T,T,F,F,T,F,F,F,F,F,T,T,F,T,F,F,T,T,T,F,T,F,F,T,F,F,F,F,F,F,F,F,F,F)
+protocol-services-supported: (T,T,T,F,F,T,T,T,F,F,F,F,T,F,T,T,T,T,F,F,T,F,F,F,F,F,T,T,T,T,F,F,T,T,T,F,T,F,F,T,F,F,F,F,F,F,F,F,F,F)
 protocol-version: 1
 segmentation-supported: SEGMENTED-BOTH
 system-status: OPERATIONAL
@@ -377,6 +377,9 @@ ip-dns-server: "host-specific (not recorded)"
 bacnet-ip-mode: NORMAL
 ip-subnet-mask: "host-specific (not recorded)"
 bacnet-ip-udp-port: 47844
+bbmd-accept-fd-registrations: FALSE
+bbmd-broadcast-distribution-table: {}
+bbmd-foreign-device-table: {}
 changes-pending: FALSE
 command: IDLE
 fd-bbmd-address: "host-specific (not recorded)"

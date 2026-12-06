@@ -1,9 +1,8 @@
 {
-  "capturedAt": "2026-10-27T12:18:01.709Z",
+  "capturedAt": "2026-12-06T06:07:10.968Z",
   "derivedBibbs": [
     "AE-ACK-B",
     "AE-INFO-B",
-    "DM-BR-B (partial)",
     "DM-DCC-B",
     "DM-DDB-B",
     "DM-DOB-B",
@@ -18,14 +17,16 @@
   ],
   "errors": [],
   "iam": {
+    "address": "127.0.0.1",
     "deviceInstance": 389010,
     "maxApdu": 1476,
+    "port": 47844,
     "segmentation": "both",
     "vendorId": 389
   },
   "identity": {
     "applicationSoftwareVersion": "1.1.1",
-    "firmwareRevision": "6.0.23.0",
+    "firmwareRevision": "6.1.2.0",
     "modelName": "CAS BACnet Stack Example - B-AACC",
     "objectName": "Chipkin Example B-AACC",
     "protocolRevision": 30,
@@ -362,7 +363,7 @@
           "status": "ok",
           "value": {
             "tag": "characterString",
-            "value": ""
+            "value": "Chipkin CAS BACnet Stack example - B-AACC (Advanced Access Control Controller). Blocked Example: no access control (stack #2150, #2044). DS-RP/RPM/WP/WPM-B, DS-COV-B, AE-ACK-B, AE-INFO-B, SCHED-I-B, DM-BR-B, DM-DCC-B, DM-RD-B, time sync."
           }
         },
         "deviceAddressBinding": {
@@ -376,7 +377,7 @@
           "status": "ok",
           "value": {
             "tag": "characterString",
-            "value": "6.0.23.0"
+            "value": "6.1.2.0"
           }
         },
         "lastRestoreTime": {
@@ -410,9 +411,9 @@
           "value": {
             "tag": "date",
             "value": {
-              "day": 27,
-              "month": 10,
-              "weekday": 2,
+              "day": 5,
+              "month": 12,
+              "weekday": 6,
               "year": 2026
             }
           }
@@ -422,10 +423,10 @@
           "value": {
             "tag": "time",
             "value": {
-              "hour": 5,
+              "hour": 23,
               "hundredths": 0,
-              "minute": 18,
-              "second": 2
+              "minute": 7,
+              "second": 11
             }
           }
         },
@@ -695,26 +696,26 @@
             "tag": "bitString",
             "value": [
               true,
-              false,
-              true,
-              false,
-              false,
-              true,
-              true,
-              true,
-              false,
-              false,
-              false,
-              false,
-              true,
-              false,
-              true,
-              true,
               true,
               true,
               false,
               false,
               true,
+              true,
+              true,
+              false,
+              false,
+              false,
+              false,
+              true,
+              false,
+              true,
+              true,
+              true,
+              true,
+              false,
+              false,
+              true,
               false,
               false,
               false,
@@ -722,7 +723,7 @@
               false,
               true,
               true,
-              false,
+              true,
               true,
               false,
               false,
@@ -1875,24 +1876,18 @@
           }
         },
         "assignedAccessRights": {
-          "detail": {
-            "errorClass": "property",
-            "errorCode": "unknownProperty",
-            "kind": "error",
-            "path": "rpm"
-          },
-          "reason": "property/unknownProperty",
-          "status": "error"
+          "status": "ok",
+          "value": {
+            "tag": "constructed",
+            "value": []
+          }
         },
         "authenticationFactors": {
-          "detail": {
-            "errorClass": "property",
-            "errorCode": "unknownProperty",
-            "kind": "error",
-            "path": "rpm"
-          },
-          "reason": "property/unknownProperty",
-          "status": "error"
+          "status": "ok",
+          "value": {
+            "tag": "constructed",
+            "value": []
+          }
         },
         "credentialDisable": {
           "status": "ok",
@@ -2016,14 +2011,11 @@
       },
       "properties": {
         "accessDoors": {
-          "detail": {
-            "errorClass": "property",
-            "errorCode": "unknownProperty",
-            "kind": "error",
-            "path": "rpm"
-          },
-          "reason": "property/unknownProperty",
-          "status": "error"
+          "status": "ok",
+          "value": {
+            "tag": "constructed",
+            "value": []
+          }
         },
         "accessEvent": {
           "status": "ok",
@@ -2384,14 +2376,11 @@
           }
         },
         "negativeAccessRules": {
-          "detail": {
-            "errorClass": "property",
-            "errorCode": "unknownProperty",
-            "kind": "error",
-            "path": "rpm"
-          },
-          "reason": "property/unknownProperty",
-          "status": "error"
+          "status": "ok",
+          "value": {
+            "tag": "constructed",
+            "value": []
+          }
         },
         "objectIdentifier": {
           "status": "ok",
@@ -2419,14 +2408,11 @@
           }
         },
         "positiveAccessRules": {
-          "detail": {
-            "errorClass": "property",
-            "errorCode": "unknownProperty",
-            "kind": "error",
-            "path": "rpm"
-          },
-          "reason": "property/unknownProperty",
-          "status": "error"
+          "status": "ok",
+          "value": {
+            "tag": "constructed",
+            "value": []
+          }
         },
         "reliability": {
           "status": "ok",
@@ -2829,6 +2815,27 @@
             "value": 47844
           }
         },
+        "bbmdAcceptFdRegistrations": {
+          "status": "ok",
+          "value": {
+            "tag": "boolean",
+            "value": false
+          }
+        },
+        "bbmdBroadcastDistributionTable": {
+          "status": "ok",
+          "value": {
+            "tag": "characterString",
+            "value": "host-specific (not recorded)"
+          }
+        },
+        "bbmdForeignDeviceTable": {
+          "status": "ok",
+          "value": {
+            "tag": "characterString",
+            "value": "host-specific (not recorded)"
+          }
+        },
         "changesPending": {
           "status": "ok",
           "value": {
@@ -3041,6 +3048,9 @@
         "bacnetIpMode",
         "ipSubnetMask",
         "bacnetIpUdpPort",
+        "bbmdAcceptFdRegistrations",
+        "bbmdBroadcastDistributionTable",
+        "bbmdForeignDeviceTable",
         "changesPending",
         "command",
         "fdBbmdAddress",
@@ -3060,6 +3070,7 @@
   "segmentationSupported": "both",
   "servicesSupported": [
     "acknowledgeAlarm",
+    "confirmedCovNotification",
     "confirmedEventNotification",
     "subscribeCov",
     "atomicReadFile",
@@ -3072,6 +3083,7 @@
     "reinitializeDevice",
     "iAm",
     "iHave",
+    "unconfirmedCovNotification",
     "unconfirmedEventNotification",
     "timeSynchronization",
     "whoHas",
