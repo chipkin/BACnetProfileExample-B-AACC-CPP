@@ -157,7 +157,7 @@ object-name: "Chipkin Example B-AACC"
 object-type: DEVICE
 apdu-segment-timeout: 5000
 apdu-timeout: 10000
-application-software-version: "1.1.1"
+application-software-version: "1.2.0"
 daylight-savings-status: ?
 description: "Chipkin CAS BACnet Stack example - B-AACC (Advanced Access Control Controller). Blocked Example: no access control (stack #2150, #2044). DS-RP/RPM/WP/WPM-B, DS-COV-B, AE-ACK-B, AE-INFO-B, SCHED-I-B, DM-BR-B, DM-DCC-B, DM-RD-B, time sync."
 device-address-binding: ?
