@@ -7,6 +7,110 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-09
+
+### Added
+
+- **`--dcc-password <string>`** sets the DeviceCommunicationControl and
+  ReinitializeDevice password at start-up (default empty: no password
+  required); the start-up says when one is set, never what it is. It replaces
+  the `DCC_PASSWORD` constant in `main.cpp`.
+- **`tests/dcc_test.py`**, a Wire Test for `--dcc-password`: a wrong or missing
+  password is refused on DeviceCommunicationControl and ReinitializeDevice
+  (SECURITY / PASSWORD_FAILURE), plain DISABLE is refused, and with
+  DISABLE_INITIATION the device still answers reads and Who-Is.
+
+### Changed
+
+- Updated to CAS BACnet Stack 6.x `343774c8` (6.3.0, 2026-12-09). The PICS
+  Firmware Revision is now 6.3.0.0, and the VeriBACnet project (device snapshot,
+  EPICS and IUT description) is re-captured from the 6.3.0 build.
+- **The password check is common/'s `PasswordMatches`**; the example's own
+  `PasswordAccepted()` is removed.
+- **`--help` lists every option the example reads**: `--dcc-password`, and
+  `--peerIp` / `--peerPort` (`PrintExampleOptions()`).
+- **`tests/discovery_test.py`** describes its three named Network Port reads
+  instead of citing issue numbers, in its comments and check messages.
+- The README and AGENTS.md name the vendored `common/` helper 3.7.0.
+- **The client keys report the answers** (#7). `main.cpp` registers the stack's
+  client hooks (SimpleACK, Error, Reject, Abort, timeout) and prints the answer
+  to each ReadProperty, WriteProperty and SubscribeCOV it sends, matched by
+  invoke id. The README and TODO.md no longer say the API has no way to observe
+  a WriteProperty SimpleACK; they say which answers carry data and are not
+  decoded (a ReadProperty-ACK, a COV notification).
+- **Key `r` subscribes to a credential reader** (#7): SubscribeCOV now goes to
+  the other device's Credential Data Input 1, which a credential reader such
+  as B-ACCR-CPP serves with COV. The door controller B-ACDC-CPP does not
+  execute SubscribeCOV, so `r` never succeeded against it.
+- **README in the series order:** "What is the B-AACC profile?", the device,
+  the scenario (with acting as a client, scheduling, and communication
+  control, restart, backup and restore under it), what the example supports,
+  and the rest. The Blocked Example note says Chipkin has not yet added the
+  missing parts to the public API, instead of quoting an internal decision.
+- **Links to the stack documentation on bacnetstack.com:** the profile and BIBB
+  pages, building the examples and presets, troubleshooting and debug logging,
+  the new-device checklist, serving property values, the property callbacks,
+  the Network Port, the `BACnetStack_Tick()` lifecycle, alarms, the device
+  clock, DeviceCommunicationControl, ReinitializeDevice and client requests.
+  The README's "What is BACnet?" now points to the BACnet primer.
+- **The profile example table** links each profile to its bacnetstack.com page,
+  and names the stack issues blocked examples wait on without linking them.
+- **`main.cpp` sections are numbered 1 to 9** and say what each does (the old
+  1, 2, 2a, 2b, 2.5, 3). The 15-byte ReadProperty/WriteProperty element layout
+  is drawn next to `PackReadPropertyElement()`. The property callback section
+  explains the `errorCode` argument and the stack's fallback in a few lines.
+- **Plain words, no internal material:** history notes ("earlier versions
+  said"), the stack owner's ruling, internal stack file and test-tool names,
+  references to files the reader does not have, private stack issue links and
+  undefined terms ("Peer", "A-side", "Profile Function", "Stack Pin") are gone
+  from the code and docs. Where the code was copied from is in AGENTS.md.
+- `docs/plan.md` (a stub) is removed.
+- `wiretest/` (the series' shared test harness) updated from 0.6.0 to 0.7.0. It
+  only adds helpers; the Wire Tests are unchanged.
+- Each service is enabled with its own `BACnetStack_SetServiceEnabled` call and
+  error message, as in the series template (B-SS-CPP), instead of a table and a
+  loop.
+- CI: the checkout no longer leaves the access token in `.git/config`
+  (`persist-credentials: false`). The Wire Tests step is named "Wire Tests": it
+  runs every script in `tests/`, not only discovery.
+- docs/PICS.md gives Firmware Revision 6.1.2.0, the stack this example is built
+  on.
+
+### Fixed
+
+- The Device's Description is now under the stack's 255-octet limit. At 287
+  octets, stack 6.1.2 answered a ReadProperty of it with an Error
+  (value-out-of-range), and the discovery Wire Test failed (#8). It is now 237
+  octets, and a `static_assert` stops a longer one from compiling.
+- **COV notifications from a subscribed device are acknowledged.** The device
+  did not execute ConfirmedCOVNotification, so it answered the notifications
+  its own SubscribeCOV brought with Reject `unrecognized-service`. It now
+  enables Confirmed- and UnconfirmedCOVNotification.
+- **The client section's comment named the B-ACDC door controller "Chipkin
+  Example B-AACC"**; it is "Chipkin Example B-ACDC", and the comment is
+  rewritten (#7).
+- **The Network Port's `APDU_Length` branch is removed**: the stack answers it
+  for a BACnet/IP port. The TUTORIAL no longer says a forgotten `Object_Name`
+  reads as "undefined"; it reads as "Object <type>,<instance>".
+- **A time sync now moves the clock the stack reads.** `SetSystemTime` sets
+  common/'s device clock (`CASExampleHelper::SetClockOffsetSeconds`), which
+  common/ hands the stack as its system time, and Local_Date / Local_Time are
+  served from it (`GetDeviceTime()`). The example kept an offset of its own that
+  only Local_Date / Local_Time used, so after a sync the stack's own time stamps
+  and COV subscription lifetimes stayed on the host clock. (Schedules and
+  Calendars already followed the sync: they read Local_Date / Local_Time.)
+- **The VeriBACnet project matches this build again**, so its 7.1.1 and 7.1.3
+  pass (they failed). The device snapshot is re-captured; the EPICS and IUT
+  description give Firmware_Revision 6.1.2.0 (they had 6.0.23.0), and the EPICS
+  lists the Network Port's BBMD_Accept_FD_Registrations,
+  BBMD_Broadcast_Distribution_Table and BBMD_Foreign_Device_Table, which stack
+  6.1.2 lists on every BACnet/IP port it can make a BBMD (Table 12-71.3,
+  footnote 4).
+- The VeriBACnet EPICS gives the Device's Description (it was empty) and a
+  Protocol_Services_Supported with ConfirmedCOVNotification and
+  UnconfirmedCOVNotification, which the example executes for its peer door
+  controller.
+
 ## [1.1.1] - 2026-11-02
 
 Built on CAS BACnet Stack 6.x (`1e7dffe2b`).

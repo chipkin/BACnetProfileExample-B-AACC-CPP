@@ -1,10 +1,10 @@
 # B-AACC Wire Tests
 
 Tests that drive the running example over BACnet/IP from outside it. B-AACC is a
-**Blocked Example** (stack #2150, #2044): its Profile Function, authentication
-and authorization for physical access, cannot be performed through the stack's
-customer interface, so there is nothing to test for it yet, and the A-side
-sends (to a B-ACDC peer) are not tested here. What is tested is
+**Blocked Example** (stack #2150, #2044): what it is for, authentication and
+authorization for physical access, cannot be done through the stack's public
+API, so there is nothing to test for it yet, and the client requests it sends
+(keys `d`, `w`, `r`) are not tested here. What is tested is
 what a client discovering the device sees: every property every object lists
 must read as a value. They are written against the series' shared harness in
 [`../wiretest/`](../wiretest/README.md) (vendored, like `common/`); everything
@@ -28,19 +28,19 @@ test.
 ## The setup
 
 ```
-test client (127.0.0.1, ephemeral UDP port)  - the Peer
+test client (127.0.0.1, ephemeral UDP port)  - the client
     |  BACnet/IP, unicast
 BACnetExampleBAACC  UDP --port                - Device 389010
 ```
 
-The Peer is a Python BACnet client (`wiretest.Client`), never another example's
+The client is a Python BACnet client (`wiretest.Client`), never another example's
 binary. It plays a BACnet client such as Chipkin BACnet Explorer.
 
 ## `discovery_test.py` - every listed property reads as a value
 
-Copied from B-SS-CPP (`da3e96f`). The device instance, executable name, port
-and the expected-object control list are this example's; two additions are
-explained below.
+The same discovery test every example in the series has. The device instance,
+executable name, port and the expected-object control list are this example's;
+two additions are explained below.
 
 1. **Who-Is** (for 389010, unicast) -> the device's I-Am.
 2. **Device `Object_List`** names exactly the 17 objects `main.cpp` creates:
@@ -56,8 +56,7 @@ explained below.
    property identifier for each property that exists within the object".
 4. Network Port 1's **`IP_DNS_Server` (406)**, **`FD_BBMD_Address` (418)** and
    **`FD_Subscription_Lifetime` (419)** are each listed and read as a value -
-   the three reads Chipkin BACnet Explorer found failing at stack 6.0.21
-   (reported against B-SS-CPP as #20, #21, #22).
+   three reads Chipkin BACnet Explorer found failing with an older stack.
 5. **Access Door 1 pulse**: Present_Value PULSE_UNLOCK at priority 8 gets a
    SimpleACK; during the pulse Present_Value reads PULSE_UNLOCK and Lock_Status
    unlocked; after Door_Pulse_Time (3.0 s) Present_Value reads LOCK again
@@ -81,7 +80,7 @@ Additions to the B-SS test:
   Credential `Assigned_Access_Rights` and `Authentication_Factors`, Access
   Point `Access_Doors`, Access Rights `Negative_Access_Rules` and
   `Positive_Access_Rules`. (Access Point `Access_Event_Credential` was a sixth
-  until Stack Pin `69b6249f`, where it reads as a value; it is now checked like
+  with older stacks; it now reads as a value and is checked like
   every other property.) Each is read and
   reported on every run without failing it; when one reads as a value the run
   prints `[GAP CLOSED]`. (Access User 1 `Credentials` reads as an empty list, so
@@ -111,10 +110,29 @@ event notification (TODO.md #1).
 Before the fix the device acknowledged both requests but Local_Date / Local_Time
 kept reporting the host clock.
 
+## `dcc_test.py` - DeviceCommunicationControl and ReinitializeDevice, with a password (DM-DCC-B, DM-RD-B)
+
+The device is started with `--dcc-password olive`.
+
+1. The console says a password is required, and does not print it.
+2. **When it fails:** DISABLE_INITIATION with a wrong password, and with none,
+   and ReinitializeDevice (WARMSTART) with a wrong password -> SECURITY /
+   PASSWORD_FAILURE (cl. 16.1.1.3.1); the deprecated DISABLE with the right
+   password -> SERVICES / SERVICE_REQUEST_DENIED (Protocol_Revision 30). The
+   device still answers a ReadProperty.
+3. DISABLE_INITIATION with the right password -> SimpleACK and a console line;
+   a ReadProperty and a Who-Is are still answered (cl. 16.1.2).
+4. ENABLE with the right password -> SimpleACK; the device answers as before.
+5. Started without `--dcc-password`, a request with no password is accepted.
+
+A ReinitializeDevice with the right password is not sent: the device would restart.
+
+Mutation check (2026-12-05): with the DeviceCommunicationControl callback ignoring the password, the run fails 12/14 (both "When it fails" DISABLE_INITIATION checks get a SimpleACK).
+
 ## It fails without the fix
 
 The example's own three defects this test found were fixed in `main.cpp` in
-the same change. With the same stack (`64b2cfac5`) and the previous `main.cpp`
+the same change. With the same stack (6.x `64b2cfac5`) and the previous `main.cpp`
 the run failed with 11 unreadable reads (Windows STATIC):
 
 ```
@@ -143,7 +161,7 @@ the run failed with 11 unreadable reads (Windows STATIC):
   B-ACCR does.
 
 The remaining eight are `Log_Buffer` (correct, see above) and the six #2150
-gaps (five at Stack Pin `69b6249f`).
+gaps (five with this stack version).
 
 ## Results
 

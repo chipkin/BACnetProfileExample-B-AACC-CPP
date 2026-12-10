@@ -66,8 +66,8 @@ and must be able to build it with the two commands above.
 ## Run
 
 ```bash
-./build/BACnetExampleBAACC [--port 47808] [--deviceID 389010] [--deviceName "Chipkin Example B-AACC"] [--peerIp 127.0.0.1] [--peerPort 47809]   # Linux/macOS
-.\build\Release\BACnetExampleBAACC.exe [--port 47808] [--deviceID 389010] [--deviceName "Chipkin Example B-AACC"] [--peerIp 127.0.0.1] [--peerPort 47809]   # Windows
+./build/BACnetExampleBAACC [--port 47808] [--deviceID 389010] [--deviceName "Chipkin Example B-AACC"] [--dcc-password <string>] [--peerIp 127.0.0.1] [--peerPort 47809] [--xml]   # Linux/macOS
+.\build\Release\BACnetExampleBAACC.exe [--port 47808] [--deviceID 389010] [--deviceName "Chipkin Example B-AACC"] [--dcc-password <string>] [--peerIp 127.0.0.1] [--peerPort 47809] [--xml]   # Windows
 ```
 
 Interactive keys while running: `h` help, `q` quit, up/down nudge Analog
@@ -106,20 +106,27 @@ SendReadProperty/SendWriteProperty/SendSubscribeCOV against the peer.
 - Cobalt (Access Door) is **commandable**: store the 16-slot `Priority_Array`
   + `Relinquish_Default` in the app; let the stack resolve `Present_Value`.
 - DeviceCommunicationControl (DM-DCC-B): the stack runs the enable/disable
-  state machine; the callback just validates `DCC_PASSWORD` and logs.
+  state machine; the callback just checks the password (`CASExampleHelper::PasswordMatches`
+  against `--dcc-password`) and logs.
 - ReinitializeDevice (DM-RD-B **and** DM-BR-B): never restart inside the
   callback - record a deadline for COLDSTART/WARMSTART
   (`CASExampleHelper::RequestRestart`); for the five backup/restore states
   (2..6), just accept (return true) and let the stack's own backup/restore
   engine (driven by the four `RegisterCallbackPrepare/CompleteBackup/Restore`
   callbacks) do the work.
-- The A-side (client) keys initiate requests, they do not serve them -
-  `SendReadPropertyToPeer()`/`SendWritePropertyToPeer()`/
+- The client keys (main.cpp section 8) initiate requests, they do not serve
+  them - `SendReadPropertyToPeer()`/`SendWritePropertyToPeer()`/
   `SendSubscribeCOVToPeer()` call `BACnetStack_SendReadProperty`/
-  `SendWriteProperty`/`SendSubscribeCOV` directly against `--peerIp`/
-  `--peerPort`. There is no customer-facing callback to observe the peer's
-  reply in-process (TODO.md #6) - do not add one without first re-checking
-  whether the stack has added such a callback.
+  `SendWriteProperty`/`SendSubscribeCOV` against `--peerIp`/`--peerPort` and
+  keep the invoke id. `d`/`w` target Access Door 1 (a B-ACDC-CPP door
+  controller answers them); `r` targets Credential Data Input 1 (a B-ACCR-CPP
+  credential reader serves COV; B-ACDC-CPP rejects SubscribeCOV). The client
+  hooks (`BACnetStack_RegisterHookSimpleAck`/`Error`/`Reject`/`Abort`/`Timeout`)
+  report every answer without data. ReadProperty-ACKs and COV notifications
+  have no hook; decoding them needs `main.cpp` to own the socket and receive
+  callback, as B-BC-CPP section 2e does (TODO.md #6). The device enables
+  Confirmed/UnconfirmedCOVNotification execution so the stack acknowledges the
+  notifications its subscription brings.
 - Match the surrounding code style: `const`-correct parameters, check every
   stack return value, keep `main.cpp` linear and well-commented.
 - **Never edit `common/` in this repo alone** - it is a vendored copy shared
@@ -151,10 +158,11 @@ after any change. Beyond them, verification is behavioural:
    2026-12-25 exception) actually writes Cobalt at the configured priority.
 7. **DS-COV-B**: SubscribeCOV to Bronze's `Present_Value` or Flax's
    `Update_Time`; change it and confirm a COV notification arrives.
-8. **A-side (DS-RP-A / DS-WP-A / DS-COV-A)**: run a second, separately-built
-   local `BACnetProfileExample-B-ACDC-CPP` instance as the peer; press
-   `d`/`w`/`r` and confirm the effect on the **peer's own console** (this
-   device's console cannot show you the peer's reply - TODO.md #6).
+8. **Client keys (DS-RP-A / DS-WP-A / DS-COV-A)**: run a separately-built
+   `BACnetProfileExample-B-ACDC-CPP` on the `--peerPort` and confirm `w` prints
+   `Client: the other device accepted the WriteProperty`; then a
+   `BACnetProfileExample-B-ACCR-CPP` there and confirm `r` prints `accepted the
+   SubscribeCOV` and the `ConfirmedCOVNotification` that follows is SimpleACKed.
 9. **Device management**: ReinitializeDevice COLDSTART SimpleACKs, then the
    process actually restarts and re-announces with an I-Am; DCC
    `disable-initiation`/`enable` SimpleACK; TimeSynchronization accepted.
@@ -163,7 +171,13 @@ after any change. Beyond them, verification is behavioural:
     BACnetProfileExample-B-AACC-CPP` from the series root) and confirm no
     row comes out flagged with ⚠.
 
-Verification is manual (no in-repo test suite ships).
+## Where the code came from
+
+Copy-source bookkeeping, kept here rather than in the customer-facing files:
+`main.cpp` was seeded from B-ACC-CPP (itself seeded from B-LSC-CPP with the
+life-safety objects removed); the Access Door pattern is B-ACDC-CPP's, the
+Credential Data Input pattern B-ACCR-CPP's, the Schedule pattern B-AAC-CPP's;
+`tests/discovery_test.py` was copied from B-SS-CPP (`da3e96f`).
 
 ## Releasing
 

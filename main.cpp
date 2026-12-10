@@ -4,31 +4,25 @@
 // =============================================================================
 // BACnet Profile Example - B-AACC (Advanced Access Control Controller) - C++
 //
-// BLOCKED EXAMPLE (stack #2150, #2044). This example implements as much of the
-// BACnet "B-AACC" (Advanced Access Control Controller) device profile as the CAS
-// BACnet Stack's CUSTOMER-FACING API supports today - which does not include the
-// Profile Function itself: the authorization data properties (#2150) and
-// ACCESS_EVENT notifications (#2044) are not on the customer interface at the
-// Stack Pin (6.x @ 69b6249f), and this file makes no grant/deny decision. See
-// README.md and TODO.md. It is seeded from BACnetProfileExample-B-ACC-CPP (Access Control
-// Controller, Wave 3, released v1.0.0) and extends it with an Access User object
-// plus the A-side (client) SendReadProperty/SendWriteProperty/SendSubscribeCOV keys
-// - see section 2.5 below. B-ACC-CPP itself was seeded from B-LSC (Life Safety
-// Controller) WITH THE LIFE-SAFETY OBJECTS/CALLBACKS REMOVED ENTIRELY (not left as
-// dead code - see the "removed, not disabled" note below) and the access family
-// added in their place; that lineage is why several comments below still reference
-// B-LSC's own file header as the original source of a pattern.
+// BLOCKED EXAMPLE. This example implements as much of the BACnet "B-AACC"
+// (Advanced Access Control Controller) device profile as the CAS BACnet Stack
+// supports today. That does not include what a B-AACC is for: the stack cannot
+// yet serve the properties that hold the authorization data (stack #2150), and
+// has no customer-facing way to generate an ACCESS_EVENT notification (stack
+// #2044). This file makes no grant/deny decision. See README.md and TODO.md.
+//
+// It serves the same objects as the B-ACC (Access Control Controller) example,
+// adds an Access User object, and also acts as a CLIENT: it sends ReadProperty,
+// WriteProperty and SubscribeCOV to another device (section 8).
 //
 // A B-AACC (ANSI/ASHRAE 135-2024, Annex L.6.1; BIBBs from the Annex L.6 table)
 // must support:
 //
 //     DS-RP-A,B, DS-RPM-A,B - ReadProperty + ReadPropertyMultiple (this file
-//                              initiates ReadProperty only - SendReadProperty to a
-//                              peer, key 'd' - and cannot consume the reply: no
-//                              customer callback delivers it, TODO.md #6),
-//     DS-WP-A,B, DS-WPM-B   - WriteProperty (+ initiate: SendWriteProperty, key 'w'),
-//     DS-COV-A,B            - SubscribeCOV (+ initiate: SendSubscribeCOV, key 'r';
-//                              never seen to succeed - the B-ACDC peer has no COV),
+//                              initiates ReadProperty, key 'd'; the answer's
+//                              value is not decoded here, TODO.md #6),
+//     DS-WP-A,B, DS-WPM-B   - WriteProperty (+ initiate, key 'w'),
+//     DS-COV-A,B            - SubscribeCOV (+ initiate, key 'r'),
 //     DS-ACAD-A             - Access Control Access Door - A (K.1.37): read and write
 //                              ALL forms of ALL standard properties of Access Door
 //                              objects - NOT claimed: only Present_Value is touched,
@@ -57,60 +51,21 @@
 //     DM-RD-B                - ReinitializeDevice (also drives DM-BR-B's backup/
 //                              restore state transitions - see ReinitializeDevice()).
 //
-// WHY THE LIFE-SAFETY CODE IS GONE, NOT DISABLED: B-LSC's own file header
-// documents a CRITICAL, wire-verified stack defect - BACnetStack_AddObject
-// never populates the internal BACnetStackLifeSafetyPoint/Zone engine object,
-// so a Life Safety Point/Zone built that way cannot serve almost any property
-// (https://github.com/chipkin/cas-bacnet-stack/issues/2036). This profile does
-// not need Life Safety Point/Zone objects at all (they are not part of Annex
-// L.6.2), so every line of that object type, its Get/Set callback branches, its
-// LifeSafetyOperation responder, and its intrinsic ChangeOfLifeSafety/fault
-// algorithm setup was deleted rather than kept as unreachable dead code that
-// could carry the same class of bug forward into a profile that does not
-// exercise it. grep for "LifeSafety" or "LIFE_SAFETY" in this file: zero hits.
+// HOW THE ACCESS OBJECTS ARE BUILT: the customer API has no access-control
+// engine to configure (no "add an Access Credential" call), so every access
+// object here is built the same generic way as every other object in this
+// series: BACnetStack_AddObject() plus this file's own Get/Set callbacks holding
+// the object's state.
 //
-// SAME QUESTION ASKED OF THE ACCESS FAMILY, ANSWERED HONESTLY (verified against
-// source/CASBACnetStackDLL.h and source/BACnetDBDevice.cpp at the pin, not
-// assumed): Access Credential/Point/Rights/Zone each DO have an internal,
-// richer engine in BACnetDBDevice (BACnetDBDevice::AddAccessCredentialObject,
-// AddAccessPointObject, AddAccessRightsObject, AddAccessZoneObject, and the
-// SetAccessXxx/EvaluateAccessRights/AccessZoneEnter family) - but NONE of those
-// are exported through CASBACnetStackDLL.h (grepped: zero DllExport hits for
-// any of them). So, like Access Door in B-ACDC (this series' canonical F-ACCESS
-// copy source) and Credential Data Input in B-ACCR, every access object in
-// THIS file is built the generic way every other object in this series is -
-// BACnetStack_AddObject() plus this file's own Get/Set callbacks holding the
-// object's state - not the stack's internal access engine. This is the SAME
-// engineering pattern as B-ACDC/B-ACCR (already released, already proven on
-// the wire), so it is not a new risk this file introduces.
+// NO ACCESS EVENT IS GENERATED. Access Point 1 ("Copper") carries the real
+// Access_Event property (cl. 12.31), served by this file like any other
+// enumerated property and writable so a client can set it. The access-event
+// algorithm is not on the customer API, and the stack refuses the generic
+// change-of-state algorithm on an Access Point, so no notification of any kind
+// is produced. AE-AC-B is not claimed.
 //
-// A SEPARATE, GENUINELY NEW GAP FOUND WHILE BUILDING THIS EXAMPLE: the intrinsic
-// algorithm this profile's AE-AC-B BIBB implies -
-// BACnetStack_SetIntrinsicAccessEventAlgorithm / BACnetStack_SetAccessEventContext
-// - does NOT exist on the customer surface at this pin. CASBACnetStackDLL.h
-// itself says why, right where the exports used to be (paraphrased - the
-// comment names the internal-only header and function-name prefix this
-// series forbids referencing directly, per Global constraint "customer-facing
-// interface only"): moved to the stack's test-tool-only interface per a past
-// PR review, because ACCESS_EVENT is exercised from BTL testing, not exposed
-// as a customer-facing host API.
-// There is also no generic "send this event notification" export on the
-// customer surface (only the automatic intrinsic-algorithm path can generate
-// one) - see §0.2 of the series runbook. So a true ACCESS_EVENT-typed
-// notification cannot be produced by an application built on this stack today.
-// See TODO.md #1 (the filed stack issue) for the full trace.
-//
-// WHAT THIS FILE DOES INSTEAD: NOTHING THAT GENERATES AN EVENT. Access Point 1
-// ("Copper") carries the real Access_Event property (cl. 12.31), served by this
-// file like any other enumerated property and writable so a client can set it.
-// A generic change-of-state algorithm on it was tried as a substitute and the
-// stack rejects it for an Access Point ("intrinsic algorithm changeOfState is
-// not supported by objectType=[33]" - see the note in main() where Copper's
-// alarms are enabled), so no notification of any kind is produced. AE-AC-B is
-// not claimed.
-//
-// The device keeps the three read-only B-SS sensor objects and the Network
-// Port, and adds the access family:
+// The device keeps the three read-only sensor objects and the Network Port,
+// and adds the access family:
 //
 //     Device 389010              "Chipkin Example B-AACC"     (instance configurable with --deviceID)
 //     Analog Input  1             "Bronze"      (REAL, degrees Celsius; read-only)
@@ -122,50 +77,42 @@
 //     Access Zone 1                "Ebony"      (Occupancy_State)
 //     Access Credential 1          "Coral"      (Credential_Status)
 //     Access Rights 1              "Cyan"       (Enable; WRITABLE Global_Identifier)
-//     Access User 1                "Denim"      (User_Type; WRITABLE Global_Identifier - profile
-//                                                 delta object, Credentials an empty list: same
-//                                                 constructed-type gap class as #2150, see TODO.md)
+//     Access User 1                "Denim"      (User_Type; WRITABLE Global_Identifier;
+//                                                 Credentials an empty list, TODO.md #2)
 //     Event Log 1                  "Beige"      (logs nothing: no notification is generated)
 //     Schedule 1 / Calendar 1      "Saffron" / "Cream"   (drives Cobalt's lock schedule - SCHED-I-B)
 //     File 1                       "Ivory"      (backup/restore payload carrier - DM-BR-B)
-//     Notification Class 1         "Crimson"    (routes Copper's Access_Event notification)
+//     Notification Class 1         "Crimson"    (would route Copper's access events)
 //     Network Port 1                "Vermilion" (the BACnet/IP port - required)
 //
-// Door command: Cobalt's Present_Value (a BACnetDoorValue) is commandable via
-// the same 16-slot Priority_Array pattern every commandable object in this
-// series uses (see B-ACDC's file header for the mechanism). Copper's
+// Door command: Cobalt's Present_Value (a BACnetDoorValue) is commandable: a
+// 16-slot Priority_Array, as for every commandable object. Copper's
 // Authorization_Mode is WRITABLE (a management station can write `denyAll` /
 // `authorize`), but it is only stored: nothing in this file makes an access
-// decision for it to gate. (This file's earlier versions called these two
-// writes DS-ACUC-B and DS-ACSC-B. Those BIBBs are "Access Control User
-// Configuration" and "Access Control Site Configuration", K.1.34 / K.1.36:
-// reading and writing ALL the standard properties of the access objects,
-// which stack #2150 prevents.)
+// decision for it to gate.
 //
 // DS-COV-B: Analog Input 1 (Bronze) and Credential Data Input 1 (Flax)'s
-// Update_Time (NOT Present_Value - see B-ACCR's file header for exactly why
-// AuthenticationFactor-typed objects subscribe on Update_Time) are
-// COV-subscribable.
+// Update_Time are COV-subscribable. A Credential Data Input subscribes on
+// Update_Time, not Present_Value: a badge read that repeats the same value
+// still changes Update_Time.
 //
 // SCHED-I-B: Saffron writes Cobalt's Present_Value (BACnetDoorValue, datatype
 // code 9 = Enumerated) at a low priority whenever a Weekly_Schedule or
 // Exception_Schedule entry is active; Schedule_Default applies the rest of
 // the time - the natural "unlock the lobby door on weekday mornings" shape for
-// an access controller, unlike B-AAC's generic setpoint demo.
+// an access controller.
 //
 // DM-BR-B: File 1 (Ivory, stream access) is the backup/restore payload
 // carrier. BACnetStack_SetBackupAndRestoreEnabled plus all four
 // Prepare/Complete Backup/Restore callbacks are registered; ReinitializeDevice
 // accepts the five backup/restore states (startBackup/endBackup/startRestore/
-// endRestore/abortRestore, values 2-6) instead of rejecting them the way
-// B-LSC's copy of this callback does - see ReinitializeDevice() below.
+// endRestore/abortRestore, values 2-6) - see ReinitializeDevice() below.
 //
 // Interactive keys (handled by the shared helper): h = help, q = quit, up/down
-// = nudge Analog Input 1 by +/-1.1. This example follows B-LSC's own
-// convention (documented in its file header) of using WriteProperty rather
-// than claiming a new interactive key to drive a demo - here, WriteProperty
-// to Copper's Access_Event simulates a credential read. Command line:
-// --port <n>, --deviceID <n>, --deviceName <text>, --peerIp <a.b.c.d>,
+// = nudge Analog Input 1 by +/-1.1, d / w / r = send ReadProperty /
+// WriteProperty / SubscribeCOV to the other device. A WriteProperty to Copper's
+// Access_Event stands in for a credential read. Command line: --port <n>,
+// --deviceID <n>, --deviceName <text>, --dcc-password <string>, --peerIp <a.b.c.d>,
 // --peerPort <n>, --xml.
 //
 // All the UDP/stack plumbing lives in common/CASExampleHelper so this file can
@@ -194,14 +141,13 @@
 using namespace CASBACnetStackExampleConstants;
 
 // -----------------------------------------------------------------------------
-// 1. Example + device configuration
+// 1. Configuration: the device's identity, its objects and their values
 // -----------------------------------------------------------------------------
 static const char* APP_NAME = "BACnet Advanced Access Control Controller (B-AACC) Example - C++";
-static const char* APP_VERSION = "1.1.1";
+static const char* APP_VERSION = "1.2.0\";
 
 // The device instance. BACnet requires this to be configurable, so it defaults
-// to 389010 (docs/colour-table.md) and can be overridden on the command line
-// with --deviceID.
+// to 389010 and can be overridden on the command line with --deviceID.
 static uint32_t g_deviceInstance = 389010;
 
 // ---- Device identity: CHANGE ALL OF THIS BEFORE YOU SHIP --------------------
@@ -213,6 +159,8 @@ static uint32_t g_deviceInstance = 389010;
 //
 // This block is the ship checklist. Every constant below has a note saying what
 // to change it to; nothing here is safe to leave at its example value.
+// The full checklist for a new device:
+//   https://bacnetstack.com/documentation/getting-started/new-device-checklist/
 // -----------------------------------------------------------------------------
 
 // Your BACnet Vendor Identifier. 389 = Chipkin Automation Systems; change this
@@ -237,11 +185,16 @@ static const char* g_deviceName = DEVICE_NAME; // --deviceName, or the default
 
 // The Device object's Description. Change it to what YOUR device actually is;
 // this string describes this tutorial and the BIBBs it demonstrates.
-static const char* DEVICE_DESCRIPTION =
-    "Chipkin CAS BACnet Stack example - B-AACC (Advanced Access Control Controller) profile. "
-    "Blocked Example: does not perform access control (stack #2150, #2044). "
-    "Demonstrates DS-RP/RPM/WP/WPM-B, DS-COV-B, AE-ACK-B, AE-INFO-B, SCHED-I-B, "
-    "DM-BR-B, DM-DCC-B, DM-RD-B, and time synchronisation.";
+// Keep it to 255 octets (UTF-8 bytes) or fewer: the stack refuses a character
+// string over 255 octets from a callback, and a ReadProperty of it gets an
+// Error (value-out-of-range). The static_assert below checks it at compile time.
+static const char DEVICE_DESCRIPTION[] =
+    "Chipkin CAS BACnet Stack example - B-AACC (Advanced Access Control Controller). "
+    "Blocked Example: no access control (stack #2150, #2044). "
+    "DS-RP/RPM/WP/WPM-B, DS-COV-B, AE-ACK-B, AE-INFO-B, SCHED-I-B, "
+    "DM-BR-B, DM-DCC-B, DM-RD-B, time sync.";
+static_assert(sizeof(DEVICE_DESCRIPTION) - 1 <= 255,
+              "DEVICE_DESCRIPTION is over 255 octets; the stack would refuse it");
 
 // Device identity strings (read by clients, and used to populate I-Am).
 //   VENDOR_NAME - your company name; it must match VENDOR_IDENTIFIER above.
@@ -250,18 +203,18 @@ static const char* DEVICE_DESCRIPTION =
 static const char* VENDOR_NAME = "Chipkin Automation Systems";
 static const char* MODEL_NAME = "CAS BACnet Stack Example - B-AACC";
 
-// DeviceCommunicationControl / ReinitializeDevice password. "" = no password
-// required. Pick a real password (and store it somewhere other than a compiled-in
-// string literal) before shipping a product - this is what stops a stranger on
-// the network from disabling your device's communications or forcing a restart.
-static const char* DCC_PASSWORD = "";
+// DeviceCommunicationControl password. A management station may include a password
+// with a DeviceCommunicationControl (or ReinitializeDevice) request; the device
+// accepts the command only if it matches. Empty = accept any request (no password
+// required). The default is empty; `--dcc-password <string>` sets it at start-up
+// (main() below). It crosses the wire in PLAINTEXT - a guard against accidents, not
+// a security boundary. In your product, set it from your own configuration.
+static const char* DEFAULT_DCC_PASSWORD = "";  // "" = no password required
+static const char* g_dccPassword = DEFAULT_DCC_PASSWORD;
 
 // Application_Software_Version (12) is just APP_VERSION - one source of
 // truth, so it can never drift from what --version/the startup banner
-// prints (it did drift: this used to be a separate hardcoded "1.0.0"
-// constant nobody updated across several patch releases - found via a real
-// device read, not code review, by someone actually testing the built
-// device's Device object properties).
+// prints.
 //
 // Firmware_Revision (44) is meant to name the underlying platform/stack,
 // not this example's own version - built at runtime from the CAS BACnet
@@ -281,7 +234,6 @@ static const uint32_t MULTI_STATE_INPUT_NUMBER_OF_STATES = 3;
 
 // The Network Port object.
 static const uint32_t NETWORK_PORT_INSTANCE = 1;       // "Vermilion"
-static const uint32_t MAX_APDU_LENGTH = 1476;
 
 static uint8_t g_ipAddress[4] = { 0, 0, 0, 0 };
 static uint8_t g_ipSubnetMask[4] = { 0, 0, 0, 0 };
@@ -292,10 +244,9 @@ static uint16_t g_bacnetIpUdpPort = 47808;
 static float g_analogInput1Value = 21.5f;
 
 // -----------------------------------------------------------------------------
-// Access-Control constants used only by this example (not in common/). Full
-// lists: submodules/cas-bacnet-stack/source/BACnetObjectType.h,
-// BACnetPropertyIdentifier.h, BACnetServicesSupported.h - every number here was
-// grepped against the pin, not remembered.
+// Access-Control constants used only by this example (not in common/). The
+// numbers are the BACnetObjectType, BACnetPropertyIdentifier and
+// BACnetServicesSupported values of ANSI/ASHRAE 135-2024 clause 21.
 // -----------------------------------------------------------------------------
 static const uint16_t OBJECT_TYPE_ACCESS_DOOR = 30;
 static const uint16_t OBJECT_TYPE_ACCESS_CREDENTIAL = 32;
@@ -334,12 +285,11 @@ static const uint32_t PROPERTY_IDENTIFIER_EXIT_POINTS = 269;
 static const uint32_t PROPERTY_IDENTIFIER_EXPIRATION_TIME = 270;
 static const uint32_t PROPERTY_IDENTIFIER_GLOBAL_IDENTIFIER = 323;
 // Access User 1 ("Denim")'s User_Type (318, BACnetAccessUserType - REQUIRED, but
-// the stack's own "Generic Enumerated default: 0" (property-profile-reference.md)
-// already answers it correctly with no callback needed) and Credentials (265,
-// BACnetLIST of BACnetDeviceObjectReference - REQUIRED; there is no
-// customer-facing Get callback for a BACnetLIST of BACnetDeviceObjectReference,
-// the same class of gap as stack issue #2150 for Access Credential/Rights'
-// constructed-type properties. At 6.x @ 64b2cfac5 it reads as an empty list,
+// the stack's default of 0, "asset", already answers it with no callback needed)
+// and Credentials (265, BACnetLIST of BACnetDeviceObjectReference - REQUIRED;
+// there is no customer-facing Get callback for a BACnetLIST of
+// BACnetDeviceObjectReference, the same class of gap as stack #2150 for Access
+// Credential/Rights' constructed-type properties. It reads as an empty list,
 // which this file cannot fill - see TODO.md #2).
 static const uint32_t PROPERTY_IDENTIFIER_USER_TYPE = 318;
 static const uint32_t PROPERTY_IDENTIFIER_CREDENTIALS = 265;
@@ -394,6 +344,9 @@ static const uint32_t CREDENTIAL_STATUS_ACTIVE = 1;
 
 static const uint32_t RELIABILITY_NO_FAULT_DETECTED = 0;
 static const uint32_t SERVICE_SUBSCRIBE_COV = 5;
+// The COV notifications a device it subscribed to (key 'r', DS-COV-A) sends back.
+static const uint32_t SERVICE_CONFIRMED_COV_NOTIFICATION = 1;
+static const uint32_t SERVICE_UNCONFIRMED_COV_NOTIFICATION = 28;
 static const uint32_t SERVICE_ATOMIC_READ_FILE = 6;
 static const uint32_t SERVICE_ATOMIC_WRITE_FILE = 7;
 
@@ -427,8 +380,9 @@ static const uint8_t NC_PRIORITY_TO_OFFNORMAL = 100;
 static const uint8_t NC_PRIORITY_TO_FAULT = 50;
 static const uint8_t NC_PRIORITY_TO_NORMAL = 200;
 
-// Recipient addressing - see B-LSC's file header for the broadcast-vs-known-
-// client discussion this is copied from. This entry is the DEFAULT: Crimson's
+// Recipient addressing: the local subnet broadcast, so any client on the subnet
+// hears a notification; set RECIPIENT_USE_BROADCAST false and RECIPIENT_IP to
+// send to one known client instead. This entry is the DEFAULT: Crimson's
 // Recipient_List is also WRITABLE (see main()), so a management station can direct
 // the alarms to its own recipients at run time. Cl. 12.21: a READ-ONLY list would have
 // to be the single unconfirmed local-broadcast entry with Process Identifier 0. A
@@ -460,9 +414,10 @@ static uint8_t EffectivePriority(uint8_t priority) {
 }
 
 // -----------------------------------------------------------------------------
-// Cobalt (Access Door 1) - the commandable object. Same 16-slot Priority_Array
-// mechanism every commandable object in this series uses (see B-ACDC/B-LSC's
-// file headers for the full mechanism explanation) - not repeated here.
+// Cobalt (Access Door 1) - the commandable object. A WriteProperty of
+// Present_Value at a priority (1..16) sets that slot of the Priority_Array; a
+// write of NULL relinquishes it. The stack reports the highest-priority slot
+// that is set, or Relinquish_Default when none is, as the Present_Value.
 // -----------------------------------------------------------------------------
 static bool g_doorIsSet[16] = { false };
 static double g_doorValue[16] = { 0 };
@@ -539,9 +494,26 @@ static uint32_t g_zoneGlobalIdentifier = 0;
 static uint32_t g_userGlobalIdentifier = 0; // Access User 1 ("Denim")
 
 // -----------------------------------------------------------------------------
-// 2. Property "get" callbacks - see B-LSC's file header ("ADDING AN OBJECT?
-// READ THIS FIRST") for the errorCode out-parameter contract and the pitfalls
-// of a half-added object; the same rules apply here and are not repeated.
+// 2. Property Get callbacks: answer a client's ReadProperty
+//    https://bacnetstack.com/documentation/using-the-stack/serving-property-values/
+//
+// The stack calls these when a client reads a property, one callback per data
+// type. Return true (and fill *value) for an (object, property) pair you serve,
+// and false for anything else.
+//
+// A false return is not always an error on the wire. The stack answers an error
+// only for the few properties it will not invent (Present_Value,
+// Number_Of_States, Relinquish_Default, Local_Date, Local_Time). For any other
+// property it substitutes a default: Object_Name "Object <type>,<instance>",
+// Units no-units, otherwise a zero value. Required Device properties such as
+// Max_APDU_Length_Accepted are answered that way, so do not end a callback with
+// an error. The last argument, errorCode, is read only when you return false:
+// set it only where this device knows the read is wrong (here, only State_Text
+// with an index past the end).
+//
+// Adding an object? Most callbacks match on type AND instance, so a new instance
+// falls through them silently. TUTORIAL.md "Add a second instance of an object"
+// lists every edit, and why the result must be read back and compared.
 // -----------------------------------------------------------------------------
 
 bool GetPropertyReal(const uint32_t deviceInstance, const uint16_t objectType,
@@ -732,19 +704,14 @@ bool GetPropertyUnsignedInteger(const uint32_t deviceInstance, const uint16_t ob
     // Flax (Credential Data Input 1) Supported_Formats is an ARRAY; its length
     // (array index 0) comes from here, its one element from
     // GetPropertyAuthenticationFactorFormat below. Without this the stack cannot
-    // size the array and a read of the whole property answers unknown-property
-    // (found by the discovery Wire Test at stack 6.x @ 64b2cfac5; B-ACCR serves
-    // it the same way).
+    // size the array and a read of the whole property answers unknown-property.
     if (objectType == OBJECT_TYPE_CREDENTIAL_DATA_INPUT && objectInstance == 1 &&
         propertyIdentifier == PROPERTY_IDENTIFIER_SUPPORTED_FORMATS && useArrayIndex && propertyArrayIndex == 0) {
         *value = 1;
         return true;
     }
+    // (The stack answers the Network Port's APDU_Length itself.)
     if (objectType == OBJECT_TYPE_NETWORK_PORT && objectInstance == NETWORK_PORT_INSTANCE) {
-        if (propertyIdentifier == PROPERTY_IDENTIFIER_APDU_LENGTH) {
-            *value = MAX_APDU_LENGTH;
-            return true;
-        }
         if (propertyIdentifier == PROPERTY_IDENTIFIER_REFERENCE_PORT) {
             *value = NETWORK_PORT_REFERENCE_PORT_NONE;
             return true;
@@ -818,11 +785,9 @@ bool GetPropertyBool(const uint32_t deviceInstance, const uint16_t objectType,
         return true;
     }
     // Cream (Calendar 1) - Present_Value (required, no stack default): true
-    // when today matches an entry in Date_List. Date_List cannot be
-    // populated by this file (Cream is a generic object, not the stack's
-    // Calendar engine, which is on the customer API since issue #963 closed -
-    // see TODO.md #3), so
-    // this honestly always reports false rather than fabricating a match.
+    // when today matches an entry in Date_List. Cream is added as a generic
+    // object, not with the stack's Calendar engine (TODO.md #3), so its
+    // Date_List is empty and this reports false rather than invent a match.
     if (objectType == OBJECT_TYPE_CALENDAR && objectInstance == CALENDAR_INSTANCE &&
         propertyIdentifier == PROPERTY_IDENTIFIER_PRESENT_VALUE) {
         *value = false;
@@ -883,8 +848,10 @@ bool GetPropertyOctetString(const uint32_t deviceInstance, const uint16_t object
 static bool ReturnCharacterString(const char* text, char* value, uint32_t* valueElementCount,
                                   const uint32_t maxElementCount, uint8_t* encodingType) {
     uint32_t length = (uint32_t)strlen(text);
-    if (length > maxElementCount) {
-        length = maxElementCount;
+    // The stack holds at most maxElementCount - 1 octets: a string that fills the
+    // whole buffer is refused, so cut it one octet shorter.
+    if (maxElementCount > 0 && length >= maxElementCount) {
+        length = maxElementCount - 1;
     }
     memcpy(value, text, length);
     *valueElementCount = length;
@@ -989,18 +956,15 @@ bool GetPropertyCharString(const uint32_t deviceInstance, const uint16_t objectT
     return false;
 }
 
-// -----------------------------------------------------------------------------
-// 2a. Flax (Credential Data Input 1) - copied verbatim in shape from B-ACCR's
-// canonical CDI pattern (AuthenticationFactor + Supported_Formats + Update_Time).
-// See B-ACCR's file header for the full BACnetAuthenticationFactor/
-// AuthenticationFactorFormat explanation - not repeated here.
-// -----------------------------------------------------------------------------
-static uint32_t g_cdiUpdateTimeSeconds = 0; // seconds since start-up; seeded to "now" at start-up (see main())
+// --- Flax (Credential Data Input 1): its Supported_Formats and Update_Time ---
+// A Credential Data Input's Present_Value is a BACnetAuthenticationFactor (the
+// badge it last read); Supported_Formats lists the BACnetAuthenticationFactorFormat
+// values it can read; Update_Time is when Present_Value last changed.
+static uint32_t g_cdiUpdateTimeSeconds = 0; // time of day in seconds; seeded at start-up (see main())
 
 // The one format Supported_Formats lists. BACnetAuthenticationFactorType (clause 21):
 // undefined (0), error (1), custom (2), simple-number16 (3), simple-number32 (4), ...
-// wiegand26 (8). The demo badge is four octets (01 02 03 04), a simple-number32, the
-// format B-ACCR declares too. (Earlier versions listed 1, which is ERROR, not a format.)
+// wiegand26 (8). The demo badge is four octets (01 02 03 04), a simple-number32.
 static const uint32_t AUTHENTICATION_FACTOR_TYPE_SIMPLE_NUMBER32 = 4;
 
 // Flax's Present_Value (AuthenticationFactor) itself is served by
@@ -1031,18 +995,16 @@ bool GetPropertyAuthenticationFactorFormat(const uint32_t deviceInstance, const 
 // The Device's Local_Date / Local_Time. The stack lists both in the Device's
 // Property_List because this device executes TimeSynchronization and
 // UTCTimeSynchronization (Table 12-13 footnotes 3 and 4), and its Schedule
-// engine reads them, so they have to be answered here. (Found by the discovery
-// Wire Test at stack 6.x @ 64b2cfac5: both read as read-access-denied before.)
+// engine reads them, so they have to be answered here.
 //
 // They are this device's local clock: the host's wall clock plus
-// g_clockOffsetSeconds, the correction the last TimeSynchronization or
+// common/'s clock offset, the correction the last TimeSynchronization or
 // UTCTimeSynchronization applied (SetSystemTime below), so a time sync moves
 // Local_Date / Local_Time and with them Schedule 1. A real device would set its
 // RTC instead of keeping an offset.
-static time_t g_clockOffsetSeconds = 0;
 
 static bool GetCurrentLocalTm(struct tm* out) {
-    const time_t nowSeconds = time(NULL) + g_clockOffsetSeconds;
+    const time_t nowSeconds = CASExampleHelper::GetDeviceTime();
 #if defined(_WIN32)
     return localtime_s(out, &nowSeconds) == 0;
 #else
@@ -1136,7 +1098,11 @@ bool GetPropertyDate(const uint32_t deviceInstance, const uint16_t objectType,
 }
 
 // -----------------------------------------------------------------------------
-// 2b. Property "set" callbacks
+// 3. Property Set callbacks: accept a client's WriteProperty (DS-WP-B)
+//
+// The stack calls these for a WriteProperty to a property this example made
+// writable (BACnetStack_SetPropertyWritable in main()). Return true to accept;
+// return false with *errorCode set to refuse the value.
 // -----------------------------------------------------------------------------
 
 bool SetPropertyEnumerated(const uint32_t deviceInstance, const uint16_t objectType,
@@ -1266,22 +1232,26 @@ bool SetPropertyNull(const uint32_t deviceInstance, const uint16_t objectType,
 }
 
 // -----------------------------------------------------------------------------
-// Shared password check for DeviceCommunicationControl and ReinitializeDevice.
+// 4. DeviceCommunicationControl and ReinitializeDevice: password-checked device
+//    management (DM-DCC-B, DM-RD-B)
+//    https://bacnetstack.com/documentation/using-the-stack/device-communication-control/
+//    https://bacnetstack.com/documentation/using-the-stack/reinitialize-device/
+//
+// A management station sends DeviceCommunicationControl to tell a device to stop
+// or resume initiating messages - useful to quiet a noisy device during
+// commissioning - and ReinitializeDevice to restart it. The CAS BACnet Stack runs
+// the enable/disable state machine (and the optional re-enable timer) and the
+// restart exchange; these callbacks check the optional password and tell the
+// application what was asked.
+//
+// Return true to accept. On a false return, set *errorCode to the error you
+// mean, on every path. If you leave it unset, DeviceCommunicationControl answers
+// SECURITY / password-failure (the stack presets that code) and
+// ReinitializeDevice answers SERVICES / service-request-denied.
+// DeviceCommunicationControl sends optional-functionality-not-supported and
+// service-request-denied as SERVICES errors, and any other code as SECURITY /
+// password-failure.
 // -----------------------------------------------------------------------------
-static bool PasswordAccepted(const char* password, uint32_t passwordLength) {
-    const uint32_t requiredLength = (uint32_t)strlen(DCC_PASSWORD);
-    if (requiredLength == 0) {
-        return true;
-    }
-    if (password == NULL || passwordLength != requiredLength) {
-        return false;
-    }
-    unsigned diff = 0;
-    for (uint32_t i = 0; i < requiredLength; ++i) {
-        diff |= (unsigned)((unsigned char)password[i] ^ (unsigned char)DCC_PASSWORD[i]);
-    }
-    return diff == 0;
-}
 
 bool DeviceCommunicationControl(const uint32_t deviceInstance, const uint8_t enableDisable,
                                 const char* password, const uint8_t passwordLength,
@@ -1291,7 +1261,8 @@ bool DeviceCommunicationControl(const uint32_t deviceInstance, const uint8_t ena
         *errorCode = ERROR_CODE_OPTIONAL_FUNCTIONALITY_NOT_SUPPORTED;
         return false;
     }
-    if (!PasswordAccepted(password, passwordLength)) {
+    // The password crosses the wire in plaintext: a guard against accidents, not a security boundary.
+    if (!CASExampleHelper::PasswordMatches(password, passwordLength, g_dccPassword)) {
         printf("DeviceCommunicationControl: REJECTED (password failure)\n");
         *errorCode = ERROR_CODE_PASSWORD_FAILURE;
         return false;
@@ -1307,18 +1278,18 @@ bool DeviceCommunicationControl(const uint32_t deviceInstance, const uint8_t ena
     return true;
 }
 
-// -----------------------------------------------------------------------------
 // ReinitializeDevice (DM-RD-B) - ALSO the DM-BR-B backup/restore state machine
-// entry point. reinitializedState: 0=COLDSTART, 1=WARMSTART (unchanged from
-// B-LSC/B-AAC), 2=STARTBACKUP, 3=ENDBACKUP, 4=STARTRESTORE, 5=ENDRESTORE,
-// 6=ABORTRESTORE - these five are new in this file. The stack itself drives
-// the backup/restore sequence (calling the four Prepare/Complete callbacks
-// below and moving Backup_And_Restore_State) once this callback ACCEPTS the
-// request; accepting only means "password OK, proceed" - it does not do the
-// backup/restore work itself. B-LSC's copy of this function rejects 2-6 with
-// optional-functionality-not-supported because B-LSC does not implement
-// DM-BR-B; this file accepts them because this profile does.
-// -----------------------------------------------------------------------------
+// entry point. reinitializedState: 0=COLDSTART, 1=WARMSTART, 2=STARTBACKUP,
+// 3=ENDBACKUP, 4=STARTRESTORE, 5=ENDRESTORE, 6=ABORTRESTORE. The stack itself
+// drives the backup/restore sequence (calling the four Prepare/Complete
+// callbacks in section 7 and moving Backup_And_Restore_State) once this
+// callback ACCEPTS the request; accepting only means "password OK, proceed" -
+// it does not do the backup/restore work itself. A device without DM-BR-B
+// refuses 2-6 with optional-functionality-not-supported.
+//
+// COLDSTART / WARMSTART: never restart inside this callback - the SimpleACK
+// has not been sent yet. RequestRestart() arms the restart and the main loop
+// performs it about a second later.
 bool ReinitializeDevice(const uint32_t deviceInstance, const uint32_t reinitializedState,
                         const char* password, const uint32_t passwordLength,
                         uint32_t* errorCode) {
@@ -1326,7 +1297,8 @@ bool ReinitializeDevice(const uint32_t deviceInstance, const uint32_t reinitiali
         *errorCode = ERROR_CODE_OPTIONAL_FUNCTIONALITY_NOT_SUPPORTED;
         return false;
     }
-    if (!PasswordAccepted(password, passwordLength)) {
+    // The password crosses the wire in plaintext: a guard against accidents, not a security boundary.
+    if (!CASExampleHelper::PasswordMatches(password, passwordLength, g_dccPassword)) {
         printf("ReinitializeDevice: REJECTED (password failure)\n");
         *errorCode = ERROR_CODE_PASSWORD_FAILURE;
         return false;
@@ -1354,10 +1326,15 @@ bool ReinitializeDevice(const uint32_t deviceInstance, const uint32_t reinitiali
     return false;
 }
 
+// -----------------------------------------------------------------------------
+// 5. The device clock: time synchronisation (DM-TS-B, DM-UTC-B)
+//    https://bacnetstack.com/documentation/platforms/time/
+// -----------------------------------------------------------------------------
+
 // SetSystemTime (DM-TS-B and DM-UTC-B). The stack executes both
 // TimeSynchronization and UTCTimeSynchronization and, after converting UTC to
 // local time for the UTC variant, calls this one callback so the application can
-// set its clock. This example sets its device clock (g_clockOffsetSeconds above):
+// set its clock. This example sets its device clock (common/'s SetClockOffsetSeconds):
 // Local_Date / Local_Time, and with them Schedule 1, follow the synchronised time
 // from the next read or tick.
 bool SetSystemTime(const uint32_t deviceInstance, const uint8_t year, const uint8_t month,
@@ -1391,14 +1368,22 @@ bool SetSystemTime(const uint32_t deviceInstance, const uint8_t year, const uint
                1900u + year, month, day, hour, minute, second);
         return false;
     }
-    g_clockOffsetSeconds = requestedTime - time(NULL);
+    CASExampleHelper::SetClockOffsetSeconds((int64_t)(requestedTime - time(NULL)));
     printf("SetSystemTime: %04u-%02u-%02u %02u:%02u:%02u (device clock is now %lld s from the host clock)\n",
-           1900u + year, month, day, hour, minute, second, (long long)g_clockOffsetSeconds);
+           1900u + year, month, day, hour, minute, second, (long long)CASExampleHelper::GetClockOffsetSeconds());
     return true;
 }
 
-// AcknowledgeAlarm (AE-ACK-B) - accepts an ack for Copper's Access_Event
-// notification.
+// -----------------------------------------------------------------------------
+// 6. AcknowledgeAlarm: an operator acknowledges an alarm (AE-ACK-B)
+//    https://bacnetstack.com/documentation/using-the-stack/cov-alarms-trends/
+//
+// The stack checks an AcknowledgeAlarm against the alarm it sent and calls this
+// callback first; return false (with *errorCode) to refuse it. Copper is the only
+// object with alarms enabled. No access event is generated yet (stack #2044), so
+// there is nothing to acknowledge in practice; the callback is here for when
+// there is.
+// -----------------------------------------------------------------------------
 bool AcknowledgeAlarm(const uint32_t deviceInstance, const uint32_t /*acknowledgingProcessIdentifier*/,
                       const uint16_t eventObjectType, const uint32_t eventObjectInstance,
                       const uint16_t /*eventStateAcknowledged*/, const uint8_t /*eventTimeStampYear*/,
@@ -1429,7 +1414,9 @@ bool AcknowledgeAlarm(const uint32_t deviceInstance, const uint32_t /*acknowledg
 }
 
 // -----------------------------------------------------------------------------
-// DM-BR-B: File I/O (backup/restore payload) + the four backup/restore
+// 7. Backup and restore: File 1 holds the payload (DM-BR-B)
+//
+// File I/O (AtomicReadFile / AtomicWriteFile) plus the four backup/restore
 // lifecycle callbacks. File 1 (Ivory) is a small in-memory STREAM-access file.
 // -----------------------------------------------------------------------------
 bool ReadFile(const uint32_t deviceInstance, const uint32_t fileInstance, const uint32_t fileStart,
@@ -1514,35 +1501,57 @@ static void LocalBroadcastConnString(uint8_t out[6]) {
 }
 
 // -----------------------------------------------------------------------------
-// 2.5. A-side (client) keys - SendReadProperty / SendWriteProperty /
-//      SendSubscribeCOV to a peer device. This is the profile-card delta on
-//      top of everything B-ACC already serves: B-AACC additionally INITIATES
-//      these three services against a peer, rather than only answering them.
-//      The peer used for wire verification is a second, separately-built
-//      local BACnetProfileExample-B-ACDC-CPP instance (device 389011,
-//      "Chipkin Example B-AACC", Access Door 1 "Cobalt") run on a different UDP port - see
-//      README.md's "Verify" section for the exact two-instance test. Not
-//      modified by this repo; this file only ever talks to it over the wire.
+// 8. Acting as a client: ReadProperty, WriteProperty and SubscribeCOV to another
+//    device (DS-RP-A, DS-WP-A, DS-COV-A)
+//    https://bacnetstack.com/documentation/using-the-stack/acting-as-a-client/
+//
+// A B-AACC is a head-end controller: besides answering requests, it sends them
+// to the door controllers and credential readers it uses. Keys 'd', 'w' and 'r'
+// (and each once at start-up) send a request to the device at --peerIp /
+// --peerPort:
+//
+//   d  ReadProperty   Access Door 1 Present_Value            (a door controller,
+//                     such as the B-ACDC example, device 389011)
+//   w  WriteProperty  Access Door 1 Present_Value, lock/unlock in turn, priority 8
+//   r  SubscribeCOV   Credential Data Input 1                (a credential reader
+//                     that serves COV, such as the B-ACCR example, device 389012)
+//
+// Each Send* call returns at once with the request's invoke id. The answer
+// arrives during a later BACnetStack_Tick(), and the stack reports it to the
+// client hooks below, which match it to the request by invoke id and address:
+//
+//   SimpleACK (the WriteProperty or SubscribeCOV was accepted)  -> HookSimpleAck
+//   Error, Reject, Abort                                        -> HookError / HookReject / HookAbort
+//   no answer after every retry                                 -> HookTimeout
+//
+// An answer that carries data - the ReadProperty-ACK with the door's value, and
+// the COV notifications that follow a subscription - has no hook. It arrives as
+// an ordinary frame through the receive callback (the RX line on the console),
+// and the application decodes it there, for example with BACnetStack_DecodeAs().
+// This example's receive callback is the shared helper's, which does not decode
+// it (TODO.md #6).
 // -----------------------------------------------------------------------------
 
-// Peer connection defaults. Overridable with --peerIp / --peerPort so the peer
-// can be run on another host/port; defaults assume a same-host peer instance
-// started with `--port 47809` (this device's own default --port is 47808).
+// The other device. Overridable with --peerIp / --peerPort; the defaults assume
+// it runs on this host with `--port 47809` (this device's own default is 47808).
 static uint8_t g_peerIp[4] = { 127, 0, 0, 1 };
 static uint16_t g_peerPort = 47809;
-// Access Door 1 ("Cobalt") on the peer - the object this file's A-side keys
-// exercise. Same object type/instance/property as this file's own Cobalt-
-// pattern objects use elsewhere in this series (see docs/colour-table.md).
-static const uint32_t PEER_ACCESS_DOOR_INSTANCE = 1;
+// The objects the three keys use on the other device.
+static const uint32_t PEER_ACCESS_DOOR_INSTANCE = 1;           // 'd' and 'w'
+static const uint32_t PEER_CREDENTIAL_DATA_INPUT_INSTANCE = 1;  // 'r'
+static const uint32_t PEER_COV_LIFETIME_SECONDS = 300;
+static const uint8_t PEER_WRITE_PRIORITY = 8;
 static const uint8_t BACNET_DATATYPE_ENUMERATED = 9;
-static const uint32_t PEER_DOOR_VALUE_LOCK = 0;
-static const uint32_t PEER_DOOR_VALUE_UNLOCK = 1;
-static uint32_t g_peerDoorDemoValue = PEER_DOOR_VALUE_UNLOCK; // toggles each SendWriteProperty demo
+static uint32_t g_peerDoorDemoValue = DOOR_VALUE_UNLOCK; // the next 'w' writes this, then toggles
 
-// Minimal manual parse for --peerIp/--peerPort: NOT in common/ (common/ is
-// vendored verbatim from B-SS-CPP per the series' Global constraints, so
-// app-specific argument parsing that only this file needs lives here instead
-// of being added to the shared helper).
+// --peerIp / --peerPort. The shared helper parses only the options every example
+// has, so these are parsed here, and PrintExampleOptions() lists them in --help.
+static void PrintExampleOptions() {
+    printf("  --peerIp <a.b.c.d> IP address of the device the client keys send to.\n");
+    printf("                    Default 127.0.0.1.\n");
+    printf("  --peerPort <n>    UDP port of that device (1..65535). Default 47809.\n");
+}
+
 static void ParsePeerArgs(int argc, char** argv) {
     for (int i = 1; i < argc - 1; ++i) {
         if (strcmp(argv[i], "--peerPort") == 0) {
@@ -1565,15 +1574,129 @@ static void ParsePeerArgs(int argc, char** argv) {
     }
 }
 
+// The BACnet/IP address of the other device: 4 IP octets, then the UDP port,
+// big-endian.
 static void PeerConnString(uint8_t out[6]) {
     out[0] = g_peerIp[0]; out[1] = g_peerIp[1]; out[2] = g_peerIp[2]; out[3] = g_peerIp[3];
     out[4] = (uint8_t)(g_peerPort >> 8);
     out[5] = (uint8_t)(g_peerPort & 0xFF);
 }
 
-// Pack the 15-byte ReadProperty element BACnetStack_SendReadProperty/
-// SendWriteProperty expect (same layout used across this series - see
-// B-OD-CPP's PackReadPropertyElement for the worked byte-by-byte diagram).
+// One outstanding request to the other device: the invoke id its Send* call
+// returned, until a hook reports the answer.
+struct PeerRequest {
+    const char* name;
+    bool pending;
+    uint8_t invokeId;
+};
+static PeerRequest g_peerRead = { "ReadProperty", false, 0 };
+static PeerRequest g_peerWrite = { "WriteProperty", false, 0 };
+static PeerRequest g_peerSubscribe = { "SubscribeCOV", false, 0 };
+
+// The request an answer belongs to, or NULL if it is not one of ours (the
+// stack also reports answers to the COV notifications it sends this device's
+// own subscribers). The request is no longer pending once it is answered.
+static PeerRequest* TakePeerRequest(const uint8_t invokeId, const uint8_t* connectionString,
+                                    const uint8_t connectionStringLength, const bool includeRead) {
+    uint8_t peer[6];
+    PeerConnString(peer);
+    if (connectionString == NULL || connectionStringLength != sizeof(peer) ||
+        memcmp(connectionString, peer, sizeof(peer)) != 0) {
+        return NULL;
+    }
+    PeerRequest* const requests[] = { &g_peerWrite, &g_peerSubscribe, &g_peerRead };
+    const size_t count = includeRead ? 3 : 2; // a ReadProperty is never answered with a SimpleACK
+    for (size_t i = 0; i < count; ++i) {
+        if (requests[i]->pending && requests[i]->invokeId == invokeId) {
+            requests[i]->pending = false;
+            return requests[i];
+        }
+    }
+    return NULL;
+}
+
+static void HookSimpleAck(const uint8_t originalInvokeId, const uint32_t serverAckChoice,
+                          const uint8_t* connectionString, const uint8_t connectionStringLength,
+                          const uint32_t networkPortInstance, const uint16_t sourceNetwork,
+                          const uint8_t* sourceAddress, const uint8_t sourceAddressLength) {
+    (void)serverAckChoice; (void)networkPortInstance; (void)sourceNetwork;
+    (void)sourceAddress; (void)sourceAddressLength;
+    const PeerRequest* request = TakePeerRequest(originalInvokeId, connectionString, connectionStringLength, false);
+    if (request != NULL) {
+        printf("Client: the other device accepted the %s (SimpleACK, invoke id %u).\n",
+               request->name, originalInvokeId);
+    }
+}
+
+static void HookError(const uint8_t originalInvokeId, const uint32_t errorChoice, const uint32_t errorClass,
+                      const uint32_t errorCode, const uint8_t* connectionString,
+                      const uint8_t connectionStringLength, const uint32_t networkPortInstance,
+                      const uint16_t sourceNetwork, const uint8_t* sourceAddress,
+                      const uint8_t sourceAddressLength, const bool useObjectProperty,
+                      const uint16_t objectType, const uint32_t objectInstance,
+                      const uint32_t propertyIdentifier) {
+    (void)errorChoice; (void)networkPortInstance; (void)sourceNetwork; (void)sourceAddress;
+    (void)sourceAddressLength; (void)useObjectProperty; (void)objectType; (void)objectInstance;
+    (void)propertyIdentifier;
+    const PeerRequest* request = TakePeerRequest(originalInvokeId, connectionString, connectionStringLength, true);
+    if (request != NULL) {
+        printf("Client: the other device refused the %s (Error class %u, code %u).\n",
+               request->name, errorClass, errorCode);
+    }
+}
+
+static void HookReject(const uint8_t originalInvokeId, const uint32_t rejectReason,
+                       const uint8_t* connectionString, const uint8_t connectionStringLength,
+                       const uint32_t networkPortInstance, const uint16_t sourceNetwork,
+                       const uint8_t* sourceAddress, const uint8_t sourceAddressLength) {
+    (void)networkPortInstance; (void)sourceNetwork; (void)sourceAddress; (void)sourceAddressLength;
+    const PeerRequest* request = TakePeerRequest(originalInvokeId, connectionString, connectionStringLength, true);
+    if (request != NULL) {
+        printf("Client: the other device rejected the %s (Reject reason %u).\n", request->name, rejectReason);
+    }
+}
+
+static void HookAbort(const uint8_t originalInvokeId, const bool sentByServer, const uint32_t abortReason,
+                      const uint8_t* connectionString, const uint8_t connectionStringLength,
+                      const uint32_t networkPortInstance, const uint16_t sourceNetwork,
+                      const uint8_t* sourceAddress, const uint8_t sourceAddressLength) {
+    (void)sentByServer; (void)networkPortInstance; (void)sourceNetwork; (void)sourceAddress;
+    (void)sourceAddressLength;
+    const PeerRequest* request = TakePeerRequest(originalInvokeId, connectionString, connectionStringLength, true);
+    if (request != NULL) {
+        printf("Client: the %s was aborted (Abort reason %u).\n", request->name, abortReason);
+    }
+}
+
+static void HookTimeout(const uint8_t originalInvokeId, const uint8_t* connectionString,
+                        const uint8_t connectionStringLength, const uint32_t networkPortInstance,
+                        const uint16_t sourceNetwork, const uint8_t* sourceAddress,
+                        const uint8_t sourceAddressLength) {
+    (void)networkPortInstance; (void)sourceNetwork; (void)sourceAddress; (void)sourceAddressLength;
+    const PeerRequest* request = TakePeerRequest(originalInvokeId, connectionString, connectionStringLength, true);
+    if (request != NULL) {
+        printf("Client: no answer to the %s after every retry - is the other device running at %u.%u.%u.%u:%u?\n",
+               request->name, g_peerIp[0], g_peerIp[1], g_peerIp[2], g_peerIp[3], g_peerPort);
+    }
+}
+
+// BACnetStack_SendReadProperty and BACnetStack_SendWriteProperty take the
+// property to read or write as a packed 15-byte element. Multi-byte fields are
+// little-endian (host order on a little-endian host):
+//
+//   byte  0       flags: bit 0 = use the array index, bit 1 = use the priority
+//                 (WriteProperty only)
+//   bytes 1-2     object type
+//   bytes 3-6     object instance
+//   bytes 7-10    property identifier
+//   bytes 11-14   array index (ignored unless flag bit 0 is set)
+//
+// A WriteProperty element continues after these 15 bytes with the value:
+//
+//   byte  15      datatype (9 = Enumerated)
+//   byte  16      priority (1..16; used when flag bit 1 is set)
+//   bytes 17-18   length of the value text
+//   bytes 19-     the value as text, e.g. "1"
 static void PackReadPropertyElement(uint8_t out[15], uint16_t objectType,
                                     uint32_t objectInstance, uint32_t propertyIdentifier) {
     out[0] = 0;
@@ -1590,7 +1713,7 @@ static void PackReadPropertyElement(uint8_t out[15], uint16_t objectType,
     out[11] = 0; out[12] = 0; out[13] = 0; out[14] = 0;
 }
 
-// DS-RP-A: read the peer's Access Door 1 (Cobalt) Present_Value.
+// DS-RP-A: read the other device's Access Door 1 Present_Value.
 static void SendReadPropertyToPeer() {
     uint8_t conn[6];
     PeerConnString(conn);
@@ -1600,14 +1723,18 @@ static void SendReadPropertyToPeer() {
     uint8_t invokeId = 0;
     if (BACnetStack_SendReadProperty(&invokeId, READ_PROPERTY_SERVICE_TYPE, conn, sizeof(conn),
                                      NETWORK_PORT_INSTANCE, 0, NULL, 0, 1, element, sizeof(element))) {
-        printf("A-side: sent SendReadProperty to peer %u.%u.%u.%u:%u (Access Door %u Present_Value).\n",
-               g_peerIp[0], g_peerIp[1], g_peerIp[2], g_peerIp[3], g_peerPort, PEER_ACCESS_DOOR_INSTANCE);
+        g_peerRead.pending = true;
+        g_peerRead.invokeId = invokeId;
+        printf("Client: sent ReadProperty Access Door %u Present_Value to %u.%u.%u.%u:%u (invoke id %u).\n",
+               PEER_ACCESS_DOOR_INSTANCE, g_peerIp[0], g_peerIp[1], g_peerIp[2], g_peerIp[3], g_peerPort,
+               invokeId);
     } else {
-        printf("A-side: FYI failed to send SendReadProperty to peer.\n");
+        printf("Client: could not send the ReadProperty.\n");
     }
 }
 
-// DS-WP-A: write (toggle lock/unlock) the peer's Access Door 1 (Cobalt).
+// DS-WP-A: write the other device's Access Door 1 Present_Value, lock and
+// unlock in turn.
 static void SendWritePropertyToPeer() {
     uint8_t conn[6];
     PeerConnString(conn);
@@ -1617,9 +1744,9 @@ static void SendWritePropertyToPeer() {
     uint8_t element[19 + 8];
     PackReadPropertyElement(element, OBJECT_TYPE_ACCESS_DOOR, PEER_ACCESS_DOOR_INSTANCE,
                             PROPERTY_IDENTIFIER_PRESENT_VALUE);
-    element[0] = 0x02; // flags: bit1 = use priority
+    element[0] = 0x02; // flags: bit 1 = use the priority
     element[15] = BACNET_DATATYPE_ENUMERATED;
-    element[16] = 8; // priority
+    element[16] = PEER_WRITE_PRIORITY;
     element[17] = (uint8_t)(valueLength & 0xFF);
     element[18] = (uint8_t)((valueLength >> 8) & 0xFF);
     memcpy(element + 19, valueString, valueLength);
@@ -1627,52 +1754,38 @@ static void SendWritePropertyToPeer() {
     if (BACnetStack_SendWriteProperty(&invokeId, WRITE_PROPERTY_SERVICE_TYPE, conn, sizeof(conn),
                                       NETWORK_PORT_INSTANCE, 0, NULL, 0, 1, element,
                                       (uint16_t)(19 + valueLength))) {
-        printf("A-side: sent SendWriteProperty to peer (Access Door %u Present_Value <- %s [%s]).\n",
+        g_peerWrite.pending = true;
+        g_peerWrite.invokeId = invokeId;
+        printf("Client: sent WriteProperty Access Door %u Present_Value <- %s (%s) @ priority %u (invoke id %u).\n",
                PEER_ACCESS_DOOR_INSTANCE, valueString,
-               g_peerDoorDemoValue == PEER_DOOR_VALUE_UNLOCK ? "unlock" : "lock");
-        g_peerDoorDemoValue = (g_peerDoorDemoValue == PEER_DOOR_VALUE_UNLOCK) ? PEER_DOOR_VALUE_LOCK : PEER_DOOR_VALUE_UNLOCK;
+               g_peerDoorDemoValue == DOOR_VALUE_UNLOCK ? "unlock" : "lock", PEER_WRITE_PRIORITY, invokeId);
+        g_peerDoorDemoValue = (g_peerDoorDemoValue == DOOR_VALUE_UNLOCK) ? DOOR_VALUE_LOCK : DOOR_VALUE_UNLOCK;
     } else {
-        printf("A-side: FYI failed to send SendWriteProperty to peer.\n");
+        printf("Client: could not send the WriteProperty.\n");
     }
 }
 
-// DS-COV-B (the initiating half - SubscribeCOV): subscribe to the peer's
-// Access Door 1 (Cobalt) Present_Value so this device observes the peer's
-// state changes, including the one SendWritePropertyToPeer() itself causes.
+// DS-COV-A: subscribe to the other device's Credential Data Input 1, for
+// confirmed notifications, for PEER_COV_LIFETIME_SECONDS.
 static void SendSubscribeCOVToPeer() {
     uint8_t conn[6];
     PeerConnString(conn);
     uint8_t invokeId = 0;
     if (BACnetStack_SendSubscribeCOV(&invokeId, 1 /*subscriberProcessIdentifier*/,
-                                     OBJECT_TYPE_ACCESS_DOOR, PEER_ACCESS_DOOR_INSTANCE,
-                                     true /*issueConfirmedNotifications*/, 300 /*lifetime seconds*/,
+                                     OBJECT_TYPE_CREDENTIAL_DATA_INPUT, PEER_CREDENTIAL_DATA_INPUT_INSTANCE,
+                                     true /*issueConfirmedNotifications*/, PEER_COV_LIFETIME_SECONDS,
                                      conn, sizeof(conn), NETWORK_PORT_INSTANCE, 0, NULL, 0)) {
-        printf("A-side: sent SendSubscribeCOV to peer (Access Door %u, 300s lifetime).\n",
-               PEER_ACCESS_DOOR_INSTANCE);
+        g_peerSubscribe.pending = true;
+        g_peerSubscribe.invokeId = invokeId;
+        printf("Client: sent SubscribeCOV Credential Data Input %u, %u s lifetime (invoke id %u).\n",
+               PEER_CREDENTIAL_DATA_INPUT_INSTANCE, PEER_COV_LIFETIME_SECONDS, invokeId);
     } else {
-        printf("A-side: FYI failed to send SendSubscribeCOV to peer.\n");
+        printf("Client: could not send the SubscribeCOV.\n");
     }
 }
 
-// NOTE, verified against CASBACnetStackDLL.h at the pin: there is no
-// customer-facing callback to observe a received ReadProperty-Ack, a
-// WriteProperty SimpleAck, or an unsolicited/subscribed COV notification
-// (grepped for RegisterCallbackReceived*Ack / *COVNotification*: zero hits;
-// the only related, test-tool-only hook is
-// BACnetStack_RegisterCallbackAuditNotificationReceived, per
-// CASBACnetStackDLL.h's own PR #193 note). So this file cannot log the
-// peer's replies on its own console the way it logs its own outbound sends
-// below - the three Send* calls above are confirmed to have been ACCEPTED
-// BY THE LOCAL STACK for transmission (their bool return value), not that a
-// reply was received. The actual request/response round trip - the ack
-// bytes coming back from the peer - is verified independently on the wire
-// with bacpypes3/BAC0 (and by watching the peer B-ACDC-CPP instance's own
-// console for the ReadProperty/WriteProperty it answers). See README.md's
-// "Verify" section for that evidence. No stack issue is filed for this;
-// see TODO.md #6.
-
 // -----------------------------------------------------------------------------
-// 3. main()
+// 9. main(): load the stack, create the device and its objects, then run it
 // -----------------------------------------------------------------------------
 int main(int argc, char** argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -1695,20 +1808,27 @@ int main(int argc, char** argv) {
         g_firmwareRevision = buf;
     }
 
-    // The help lists only the options this example reads: no --dcc-password (the
-    // DeviceCommunicationControl / ReinitializeDevice password is the DCC_PASSWORD
-    // constant above, not a command-line option), and --deviceName (read below).
+    // The help lists exactly the options this example reads: --dcc-password (a
+    // B-AACC executes DeviceCommunicationControl and ReinitializeDevice),
+    // --deviceName and --xml (below), and its own --peerIp / --peerPort
+    // (PrintExampleOptions(), section 8).
+    CASExampleHelper::SetExampleOptionsHelp(PrintExampleOptions);
     if (CASExampleHelper::HandleHelpAndVersionArgs(argc, argv, APP_NAME, APP_VERSION,
-                                                   false,   // no --dcc-password
+                                                   true,    // --dcc-password
                                                    true)) { // --deviceName
         return 0;
     }
     const uint16_t port = CASExampleHelper::ParsePortArg(argc, argv, 47808);
     g_deviceInstance = CASExampleHelper::ParseDeviceIdArg(argc, argv, g_deviceInstance);
     g_deviceName = CASExampleHelper::ParseDeviceNameArg(argc, argv, DEVICE_NAME);
+    g_dccPassword = CASExampleHelper::ParseDccPasswordArg(argc, argv, DEFAULT_DCC_PASSWORD);
     CASExampleHelper::ParseXmlLogArg(argc, argv); // --xml: dump every RX/TX frame as XML instead of one line (off by default)
-    ParsePeerArgs(argc, argv); // --peerIp / --peerPort - the A-side target (see section 2.5)
+    ParsePeerArgs(argc, argv); // --peerIp / --peerPort - the other device (see section 8)
     CASExampleHelper::PrintVersion(APP_NAME, APP_VERSION);
+    if (g_dccPassword[0] != '\0') {
+        // Say THAT a password is set, never what it is.
+        printf("FYI: DeviceCommunicationControl and ReinitializeDevice require a password (--dcc-password).\n");
+    }
 
     if (!CASExampleHelper::SetupUDP(port)) {
         return 1;
@@ -1719,7 +1839,10 @@ int main(int argc, char** argv) {
     }
 
     CASExampleHelper::SetNetworkPortInstance(NETWORK_PORT_INSTANCE);
+    // The transport + time callbacks are shared boilerplate.
     CASExampleHelper::RegisterCommonCallbacks();
+    // The property callbacks are specific to this example (sections 2 and 3).
+    // https://bacnetstack.com/documentation/api-reference/property-callbacks/
     BACnetStack_RegisterCallbackGetPropertyReal(GetPropertyReal);
     BACnetStack_RegisterCallbackGetPropertyEnumerated(GetPropertyEnumerated);
     BACnetStack_RegisterCallbackGetPropertyUnsignedInteger(GetPropertyUnsignedInteger);
@@ -1744,36 +1867,86 @@ int main(int argc, char** argv) {
     BACnetStack_RegisterCallbackCompleteBackup(CompleteBackup);
     BACnetStack_RegisterCallbackPrepareRestore(PrepareRestore);
     BACnetStack_RegisterCallbackCompleteRestore(CompleteRestore);
+    // The answers to the requests this device sends as a client (section 8).
+    BACnetStack_RegisterHookSimpleAck(HookSimpleAck);
+    BACnetStack_RegisterHookError(HookError);
+    BACnetStack_RegisterHookReject(HookReject);
+    BACnetStack_RegisterHookAbort(HookAbort);
+    BACnetStack_RegisterHookTimeout(HookTimeout);
 
     if (!BACnetStack_AddDevice(g_deviceInstance)) {
         printf("Error: Failed to add the Device %u.\n", g_deviceInstance);
         return 1;
     }
 
-    // Services this profile requires. Numbers verified against
-    // BACnetServicesSupported.h at the pin (see the runbook's §10 table).
-    const struct { uint32_t service; const char* name; } services[] = {
-        { SERVICE_READ_PROPERTY,                 "ReadProperty (DS-RP-B)" },
-        { SERVICE_READ_PROPERTY_MULTIPLE,        "ReadPropertyMultiple (DS-RPM-B)" },
-        { SERVICE_WRITE_PROPERTY,                "WriteProperty (DS-WP-B)" },
-        { SERVICE_WRITE_PROPERTY_MULTIPLE,       "WritePropertyMultiple (DS-WPM-B)" },
-        { SERVICE_SUBSCRIBE_COV,                 "SubscribeCOV (DS-COV-B)" },
-        { SERVICE_DEVICE_COMMUNICATION_CONTROL,  "DeviceCommunicationControl (DM-DCC-B)" },
-        { SERVICE_REINITIALIZE_DEVICE,           "ReinitializeDevice (DM-RD-B / DM-BR-B)" },
-        { SERVICE_TIME_SYNCHRONIZATION,          "TimeSynchronization (DM-TS-B)" },
-        { SERVICE_UTC_TIME_SYNCHRONIZATION,      "UTCTimeSynchronization (DM-UTC-B)" },
-        { SERVICE_ACKNOWLEDGE_ALARM,             "AcknowledgeAlarm (AE-ACK-B)" },
-        { SERVICE_GET_EVENT_INFORMATION,         "GetEventInformation (AE-INFO-B)" },
-        { SERVICE_CONFIRMED_EVENT_NOTIFICATION,  "ConfirmedEventNotification (AE-AC-B)" },
-        { SERVICE_UNCONFIRMED_EVENT_NOTIFICATION,"UnconfirmedEventNotification (AE-AC-B)" },
-        { SERVICE_ATOMIC_READ_FILE,              "AtomicReadFile (DM-BR-B)" },
-        { SERVICE_ATOMIC_WRITE_FILE,             "AtomicWriteFile (DM-BR-B)" },
-    };
-    for (size_t i = 0; i < sizeof(services) / sizeof(services[0]); ++i) {
-        if (!BACnetStack_SetServiceEnabled(g_deviceInstance, services[i].service, true)) {
-            printf("Error: Failed to enable the %s service.\n", services[i].name);
-            return 1;
-        }
+    // Services this profile requires (BACnetServicesSupported, clause 21).
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_READ_PROPERTY, true)) {
+        printf("Error: Failed to enable the ReadProperty (DS-RP-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_READ_PROPERTY_MULTIPLE, true)) {
+        printf("Error: Failed to enable the ReadPropertyMultiple (DS-RPM-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_WRITE_PROPERTY, true)) {
+        printf("Error: Failed to enable the WriteProperty (DS-WP-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_WRITE_PROPERTY_MULTIPLE, true)) {
+        printf("Error: Failed to enable the WritePropertyMultiple (DS-WPM-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_SUBSCRIBE_COV, true)) {
+        printf("Error: Failed to enable the SubscribeCOV (DS-COV-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_CONFIRMED_COV_NOTIFICATION, true)) {
+        printf("Error: Failed to enable the ConfirmedCOVNotification (DS-COV-A) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_UNCONFIRMED_COV_NOTIFICATION, true)) {
+        printf("Error: Failed to enable the UnconfirmedCOVNotification (DS-COV-A) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_DEVICE_COMMUNICATION_CONTROL, true)) {
+        printf("Error: Failed to enable the DeviceCommunicationControl (DM-DCC-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_REINITIALIZE_DEVICE, true)) {
+        printf("Error: Failed to enable the ReinitializeDevice (DM-RD-B / DM-BR-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_TIME_SYNCHRONIZATION, true)) {
+        printf("Error: Failed to enable the TimeSynchronization (DM-TS-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_UTC_TIME_SYNCHRONIZATION, true)) {
+        printf("Error: Failed to enable the UTCTimeSynchronization (DM-UTC-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_ACKNOWLEDGE_ALARM, true)) {
+        printf("Error: Failed to enable the AcknowledgeAlarm (AE-ACK-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_GET_EVENT_INFORMATION, true)) {
+        printf("Error: Failed to enable the GetEventInformation (AE-INFO-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_CONFIRMED_EVENT_NOTIFICATION, true)) {
+        printf("Error: Failed to enable the ConfirmedEventNotification (AE-AC-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_UNCONFIRMED_EVENT_NOTIFICATION, true)) {
+        printf("Error: Failed to enable the UnconfirmedEventNotification (AE-AC-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_ATOMIC_READ_FILE, true)) {
+        printf("Error: Failed to enable the AtomicReadFile (DM-BR-B) service.\n");
+        return 1;
+    }
+    if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_ATOMIC_WRITE_FILE, true)) {
+        printf("Error: Failed to enable the AtomicWriteFile (DM-BR-B) service.\n");
+        return 1;
     }
 
     if (!BACnetStack_SetServiceEnabled(g_deviceInstance, SERVICE_WHO_IS, true) ||
@@ -1835,7 +2008,10 @@ int main(int argc, char** argv) {
         printf("Error: Failed to make Archive writable on File 1 (Ivory).\n"); return 1;
     }
 
-    // --- Network Port -----------------------------------------------------
+    // --- Add the Network Port object ----------------------------------------
+    // https://bacnetstack.com/documentation/data-links/bacnet-ip/network-port/
+    // Every BACnet device must have a Network Port object describing the port it
+    // talks on. This one is the BACnet/IP application port.
     if (!BACnetStack_AddNetworkPortObject(g_deviceInstance, NETWORK_PORT_INSTANCE, NETWORK_PORT_NETWORK_TYPE_IPV4,
                                           NETWORK_PORT_PROTOCOL_LEVEL_BACNET_APPLICATION, 0,
                                           NETWORK_NUMBER_QUALITY_UNKNOWN, NETWORK_PORT_REFERENCE_PORT_NONE)) {
@@ -1891,10 +2067,10 @@ int main(int argc, char** argv) {
         printf("Error: Failed to make Global_Identifier writable on Coral/Cyan/Ebony/Denim.\n"); return 1;
     }
 
-    // --- AE-AC-B substitute: Notification Class 1 (Crimson) + the
-    //     ChangeOfState algorithm on Copper's Access_Event - see the file
-    //     header for why this is the honest substitute for the missing
-    //     access-specific intrinsic algorithm. -------------------------------
+    // --- Alarms: Notification Class 1 (Crimson), and alarms enabled on Copper --
+    // https://bacnetstack.com/documentation/using-the-stack/cov-alarms-trends/
+    // This is the routing an access event would use. No event algorithm can be
+    // armed on Copper yet (see below), so no notification is sent.
     if (!BACnetStack_AddNotificationClassObject(g_deviceInstance, NOTIFICATION_CLASS_INSTANCE,
                                                 NC_PRIORITY_TO_OFFNORMAL, NC_PRIORITY_TO_FAULT, NC_PRIORITY_TO_NORMAL,
                                                 true, false, true)) {
@@ -1928,16 +2104,11 @@ int main(int argc, char** argv) {
                                                         true, true, true, true, true)) {
         printf("Error: could not enable alarms on Copper.\n"); return 1;
     }
-    // VERIFIED ABSENT, NOT ASSUMED: BACnetStack_SetIntrinsicChangeOfStateAlgorithmUnsigned
-    // itself rejects objectType=accessPoint(33) outright - "intrinsic algorithm
-    // changeOfState is not supported by objectType=[33]" (BACnetDBDevice.cpp
-    // EnableIntrinsicChangeOfStateAlgorithmUnsigned, confirmed by running this
-    // exact call against the pin). So there is no generic-algorithm substitute
-    // for AE-AC-B either, on top of SetIntrinsicAccessEventAlgorithm itself being
-    // test-tool-only (see the file header). AE-AC-B's alarm GENERATION is left
-    // undone - Copper's Access_Event property is still fully read/writable
-    // (the file header's credential-read demo still works), but no intrinsic
-    // engine watches it and no event notification is produced. See TODO.md #1.
+    // No event algorithm is armed on Copper. The access-event algorithm is not on
+    // the customer API (stack #2044), and BACnetStack_SetIntrinsicChangeOfStateAlgorithmUnsigned
+    // refuses an Access Point ("intrinsic algorithm changeOfState is not supported
+    // by objectType=[33]"). Copper's Access_Event is still readable and writable,
+    // but nothing watches it and no event notification is produced. See TODO.md #1.
 
     // --- DS-COV-B: Bronze + Flax's Update_Time -------------------------------
     if (!BACnetStack_SetCOVSettings(g_deviceInstance, COV_MAX_ACTIVE_SUBSCRIPTIONS, COV_MAX_SUPPORTED_LIFETIME_SECONDS) ||
@@ -1990,9 +2161,9 @@ int main(int argc, char** argv) {
             printf("Error: Failed to add Saffron's weekday 08:00 transition.\n"); return 1;
         }
     }
-    // One exception: an inline calendar-date entry. Cream is a generic object
-    // with an empty Date_List; the stack's Calendar engine is on the customer
-    // API since issue #963 closed but is not used here yet (see TODO.md #3).
+    // One exception: an inline calendar-date entry (December 25, 2026: locked all
+    // day). Cream is a generic object with an empty Date_List, so the exception
+    // does not reference it (TODO.md #3).
     uint32_t exceptionIndex = 0;
     if (!BACnetStack_AddScheduleExceptionEventWithCalendarEntry(g_deviceInstance, SCHEDULE_INSTANCE,
                                                                  0 /*periodType: calendar Date*/, 2026, 12, 25, 255,
@@ -2004,31 +2175,36 @@ int main(int argc, char** argv) {
         printf("Error: Failed to add Saffron's 2026-12-25 exception time-value.\n"); return 1;
     }
 
-    // Seed Flax's Update_Time to "now" so its very first read is meaningful,
-    // matching B-ACCR's own start-up convention.
+    // Seed Flax's Update_Time so its very first read is a time, not midnight.
     g_cdiUpdateTimeSeconds = 8 * 3600; // 08:00:00 demo start
 
     CASExampleHelper::SendIAm(g_deviceInstance);
+    // A B-AACC must also be able to DISCOVER other devices (DM-DDB-A), so broadcast
+    // a Who-Is on start-up. A failure is not fatal: the device still answers.
     uint8_t broadcastConn[6];
     LocalBroadcastConnString(broadcastConn);
-    BACnetStack_SendWhoIs(broadcastConn, sizeof(broadcastConn), NETWORK_PORT_INSTANCE, true, 0, NULL, 0);
+    if (!BACnetStack_SendWhoIs(broadcastConn, sizeof(broadcastConn), NETWORK_PORT_INSTANCE,
+                               true /*broadcast*/, 0, NULL, 0)) {
+        printf("Warning: could not send the start-up Who-Is.\n");
+    }
 
     printf("FYI: Device %u (\"%s\") ready. Vendor ID %u. Press 'h' for help.\n",
            g_deviceInstance, g_deviceName, VENDOR_IDENTIFIER);
-    printf("FYI: A-side peer target %u.%u.%u.%u:%u (override with --peerIp/--peerPort). "
-           "Keys: 'd' SendReadProperty, 'w' SendWriteProperty, 'r' SendSubscribeCOV - all to the peer's Access Door 1.\n",
+    printf("FYI: Client requests go to %u.%u.%u.%u:%u (--peerIp/--peerPort). Keys: 'd' ReadProperty and "
+           "'w' WriteProperty of its Access Door 1, 'r' SubscribeCOV to its Credential Data Input 1.\n",
            g_peerIp[0], g_peerIp[1], g_peerIp[2], g_peerIp[3], g_peerPort);
 
-    // Fire all three A-side keys once automatically at start-up (in addition to
-    // being available on demand via 'd'/'w'/'r' below), so a scripted wire-test
-    // run (e.g. this file launched from a test harness with no interactive
-    // keyboard) still exercises the DS-RP-A / DS-WP-A / DS-COV-A requests
-    // without requiring a human to press a key. The peer is expected to already
-    // be running - see README.md's Verify section.
+    // Send each client request once at start-up too, so a run with no keyboard
+    // (a script, a service) still sends them. The other device should already be
+    // running; if it is not, HookTimeout reports it.
     SendReadPropertyToPeer();
     SendWritePropertyToPeer();
     SendSubscribeCOVToPeer();
 
+    // --- Run the stack ------------------------------------------------------
+    // BACnetStack_Tick() processes incoming messages and timers. Call it
+    // continuously, and poll the keyboard for interactive commands.
+    // https://bacnetstack.com/documentation/using-the-stack/lifecycle/
     bool running = true;
     while (running) {
         BACnetStack_Tick();
@@ -2069,17 +2245,16 @@ int main(int argc, char** argv) {
                 printf("Analog Input 1 (Bronze) = %.1f C\n", g_analogInput1Value);
                 break;
             case CASExampleHelper::KeyCommand::DemoAdvance:
-                // Claimed by B-AAC's Schedule demo - has no effect here; see the
-                // file header's note on why this example uses WriteProperty
-                // instead of claiming its own key.
+                // 's' - not used by this example. A WriteProperty to Copper's
+                // Access_Event stands in for a credential read instead.
                 break;
-            case CASExampleHelper::KeyCommand::DiscoverRemote: // 'd' - A-side DS-RP-A
+            case CASExampleHelper::KeyCommand::DiscoverRemote: // 'd' - ReadProperty (DS-RP-A)
                 SendReadPropertyToPeer();
                 break;
-            case CASExampleHelper::KeyCommand::WriteGroupDemo: // 'w' - A-side DS-WP-A
+            case CASExampleHelper::KeyCommand::WriteGroupDemo: // 'w' - WriteProperty (DS-WP-A)
                 SendWritePropertyToPeer();
                 break;
-            case CASExampleHelper::KeyCommand::RouterAnnounce: // 'r' - A-side DS-COV-B SendSubscribeCOV
+            case CASExampleHelper::KeyCommand::RouterAnnounce: // 'r' - SubscribeCOV (DS-COV-A)
                 SendSubscribeCOVToPeer();
                 break;
             case CASExampleHelper::KeyCommand::None:
