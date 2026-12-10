@@ -161,7 +161,7 @@ application-software-version: "1.1.1"
 daylight-savings-status: ?
 description: "Chipkin CAS BACnet Stack example - B-AACC (Advanced Access Control Controller). Blocked Example: no access control (stack #2150, #2044). DS-RP/RPM/WP/WPM-B, DS-COV-B, AE-ACK-B, AE-INFO-B, SCHED-I-B, DM-BR-B, DM-DCC-B, DM-RD-B, time sync."
 device-address-binding: ?
-firmware-revision: "6.1.2.0"
+firmware-revision: "6.3.0.0"
 local-date: ?
 local-time: ?
 max-apdu-length-accepted: 1476
