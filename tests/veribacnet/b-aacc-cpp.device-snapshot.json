@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-12-10T01:20:55.830Z",
+  "capturedAt": "2026-12-25T21:33:02.626Z",
   "derivedBibbs": [
     "AE-ACK-B",
     "AE-INFO-B",
@@ -26,7 +26,7 @@
   },
   "identity": {
     "applicationSoftwareVersion": "1.2.0",
-    "firmwareRevision": "6.3.0.0",
+    "firmwareRevision": "6.4.0.0",
     "modelName": "CAS BACnet Stack Example - B-AACC",
     "objectName": "Chipkin Example B-AACC",
     "protocolRevision": 30,
@@ -377,7 +377,7 @@
           "status": "ok",
           "value": {
             "tag": "characterString",
-            "value": "6.3.0.0"
+            "value": "6.4.0.0"
           }
         },
         "lastRestoreTime": {
@@ -411,9 +411,9 @@
           "value": {
             "tag": "date",
             "value": {
-              "day": 9,
+              "day": 25,
               "month": 12,
-              "weekday": 3,
+              "weekday": 5,
               "year": 2026
             }
           }
@@ -423,10 +423,10 @@
           "value": {
             "tag": "time",
             "value": {
-              "hour": 18,
+              "hour": 14,
               "hundredths": 0,
-              "minute": 20,
-              "second": 57
+              "minute": 33,
+              "second": 4
             }
           }
         },
@@ -1262,22 +1262,27 @@
             "tag": "constructed",
             "value": [
               {
-                "tag": "objectIdentifier",
-                "value": {
-                  "instance": 1,
-                  "type": "accessDoor"
-                }
-              },
-              {
-                "tag": "unsignedInt",
-                "value": 85
-              },
-              {
-                "tag": "objectIdentifier",
-                "value": {
-                  "instance": 389010,
-                  "type": "device"
-                }
+                "tag": "constructed",
+                "value": [
+                  {
+                    "tag": "objectIdentifier",
+                    "value": {
+                      "instance": 1,
+                      "type": "accessDoor"
+                    }
+                  },
+                  {
+                    "tag": "unsignedInt",
+                    "value": 85
+                  },
+                  {
+                    "tag": "objectIdentifier",
+                    "value": {
+                      "instance": 389010,
+                      "type": "device"
+                    }
+                  }
+                ]
               }
             ]
           }
@@ -1317,9 +1322,9 @@
         "presentValue": {
           "status": "ok",
           "value": {
-            "name": "Unknown Enumeration Value (1)",
+            "name": "Unknown Enumeration Value (0)",
             "tag": "enumerated",
-            "value": 1
+            "value": 0
           }
         },
         "priorityForWriting": {
@@ -1686,9 +1691,9 @@
         "lockStatus": {
           "status": "ok",
           "value": {
-            "name": "unlocked",
+            "name": "locked",
             "tag": "enumerated",
-            "value": 1
+            "value": 0
           }
         },
         "objectIdentifier": {
@@ -1726,9 +1731,9 @@
         "presentValue": {
           "status": "ok",
           "value": {
-            "name": "unlock",
+            "name": "lock",
             "tag": "enumerated",
-            "value": 1
+            "value": 0
           }
         },
         "priorityArray": {
@@ -1770,9 +1775,9 @@
                 "tag": "null"
               },
               {
-                "name": "Unknown Enumeration Value (1)",
+                "name": "Unknown Enumeration Value (0)",
                 "tag": "enumerated",
-                "value": 1
+                "value": 0
               },
               {
                 "tag": "null"
@@ -1808,9 +1813,9 @@
         "securedStatus": {
           "status": "ok",
           "value": {
-            "name": "unsecured",
+            "name": "secured",
             "tag": "enumerated",
-            "value": 1
+            "value": 0
           }
         },
         "statusFlags": {
